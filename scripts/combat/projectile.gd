@@ -11,6 +11,8 @@ var color: Color = Color(0.95, 0.48, 0.18)
 var radius: float = 7.0
 var lifetime: float = 2.0
 var source_combat: Node = null
+## Hostile bolts fly from an enemy: they hit the player instead of the monsters.
+var hostile: bool = false
 var _age: float = 0.0
 
 
@@ -22,6 +24,17 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_age += delta
 	global_position += direction * speed * delta
+	if hostile:
+		var player := get_tree().get_first_node_in_group("player") as Node2D
+		if player != null and (player.global_position + Vector2(0, -40)).distance_to(
+				global_position) <= radius + 26.0:
+			if player.has_method("receive_damage"):
+				player.call("receive_damage", damage, school)
+			queue_free()
+			return
+		if _age >= lifetime:
+			queue_free()
+		return
 	for node: Node in CombatMath.enemies():
 		var body := node as Node2D
 		if body == null:
