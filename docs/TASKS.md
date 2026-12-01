@@ -45,3 +45,24 @@ Head leads the run with a small tilt, boots counter-rotate against the shin, and
 ## Later (not yet)
 - Use the full height of tall phones instead of black bars (arena and console would need to grow).
 - Real class-spec armour art (the current PNGs are placeholders).
+
+## Test build queue (do in order, one per request)
+Read the named docs first. Do only the task named.
+
+### T11. Arena
+Build the arena in `docs/ARENA.md`: 1536x832, horizontal-scrolling camera, the starting layout, 8 spawn markers. Done when the hero and existing enemies can reach every ledge, the camera follows and clamps, the HUD is unchanged, and tests pass.
+
+### T12. Animation foundation
+Read `docs/ANIMATION.md`. Add the data fields, the templates `slash_quick`, `cast_point`, `slam_overhead`, `cast_raise`, and weapon rest poses. Move existing swing, shoot and cast onto them. Done when the animation layer priority works and legs keep running during casts.
+
+### T13. Guardian kit
+Read `docs/CLASSES.md` and `docs/ANIMATION.md`. Implement the Guardian exactly as written. Do Charge platform landing first and show me it works before the rest if it is unclear.
+
+### T14. Pyromancer kit
+Read `docs/CLASSES.md`. Implement the Pyromancer exactly as written, including Frost Shield as a class-wide ability. Scorch must hit instantly with no projectile.
+
+### T15. Enemy roster
+Read `docs/ARENA.md`. Add Bone Archer, Vault Brute, Cinder Imp, one per request.
+
+### T16. Cape spring
+Read `docs/ANIMATION.md`. Add the passive follower spring to the cloak sprite.
