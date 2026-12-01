@@ -12,18 +12,22 @@ const HOTBAR_ORIGIN := Vector2(404, 940)
 const SPEC_BUTTON_RECT := Rect2(16, 840, 224, 64)
 const AUTO_BUTTON_RECT := Rect2(248, 840, 120, 64)
 const PASSIVES_BUTTON_RECT := Rect2(376, 840, 120, 64)
+const BAG_BUTTON_RECT := Rect2(504, 840, 200, 64)
 const TOAST_RECT := Rect2(120, 556, 480, 44)
 const PASSIVES_PANEL_RECT := Rect2(60, 250, 600, 500)
+const BAG_PANEL_POS := Vector2(12, 500)
 
 var player: GreyboxPlayer
 var combat: PlayerCombat
 var hotbar: StaircaseHotbar
 var joystick: FloatingJoystick
 var jump_button: Button
+var bag: BagOverlay
 
 var _spec_button: Button
 var _auto_button: Button
 var _passives_button: Button
+var _bag_button: Button
 var _passives_label: Label
 var _passives_panel: Panel
 var _toast: Label
@@ -45,6 +49,8 @@ func bind(target: GreyboxPlayer) -> void:
 	combat.spec_changed.connect(_on_spec_changed)
 	combat.ability_failed.connect(_on_ability_failed)
 	target.bind_controls(joystick, jump_button)
+	if bag != null and target.inventory != null:
+		bag.bind(target.inventory, combat)
 	_on_spec_changed(combat.spec)
 	_refresh_passives()
 
@@ -78,6 +84,10 @@ func _build_console() -> void:
 	_passives_button.name = "PassivesButton"
 	_passives_button.pressed.connect(_on_passives_pressed)
 
+	_bag_button = _make_button("BAG / STATS", BAG_BUTTON_RECT, 13)
+	_bag_button.name = "BagButton"
+	_bag_button.pressed.connect(_on_bag_pressed)
+
 	_toast = _make_label("", TOAST_RECT, UITokens.FONT_BODY, UITokens.ACCENT)
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.modulate.a = 0.0
@@ -95,6 +105,12 @@ func _build_console() -> void:
 	_passives_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_passives_label.reparent(_passives_panel)
 	_passives_label.position = Vector2(24, 20)
+
+	bag = BagOverlay.new()
+	bag.name = "BagOverlay"
+	bag.position = BAG_PANEL_POS
+	bag.z_index = 50
+	add_child(bag)
 
 
 func _build_vitals_labels() -> void:
@@ -151,6 +167,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_auto_target_pressed()
 	elif key == KEY_P:
 		_on_passives_pressed()
+	elif key == KEY_B:
+		_on_bag_pressed()
+	elif key == KEY_ESCAPE and bag != null and bag.is_open():
+		_on_bag_pressed()
 
 
 func _on_slot_pressed(index: int) -> void:
@@ -181,12 +201,28 @@ func _on_auto_target_pressed() -> void:
 
 func _on_passives_pressed() -> void:
 	_passives_panel.visible = not _passives_panel.visible
+	if _passives_panel.visible and bag != null:
+		bag.set_open(false)
 	_refresh_passives()
+
+
+func _on_bag_pressed() -> void:
+	if bag == null:
+		return
+	bag.toggle()
+	if bag.is_open():
+		_passives_panel.visible = false
+		_bag_button.text = "CLOSE BAG"
+	else:
+		_bag_button.text = "BAG / STATS"
 
 
 func _reset_buttons() -> void:
 	_auto_button.text = "AUTO: TARGET" if combat.auto_target else "AUTO: FACING"
 	_passives_panel.visible = false
+	if bag != null:
+		bag.set_open(false)
+		_bag_button.text = "BAG / STATS"
 
 
 func _on_spec_changed(spec: SpecDefinition) -> void:
@@ -248,6 +284,8 @@ func _process(delta: float) -> void:
 			create_tween().tween_property(_toast, "modulate:a", 0.0, UITokens.MOTION_MED)
 	if _passives_panel.visible:
 		_refresh_passives()
+	if bag != null and bag.is_open():
+		bag.queue_redraw()
 	queue_redraw()
 
 
