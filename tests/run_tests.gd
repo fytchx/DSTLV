@@ -61,6 +61,8 @@ func _ready() -> void:
 	await test_camera_shake()
 	await test_melee_chaser_aggro()
 	await test_chaser_climbs_platforms()
+	await test_chaser_chains_ledges()
+	await test_chaser_stops_hop_loop()
 	await test_caster_cast_interrupt()
 	await test_death_drops_loot()
 	await test_loot_pickup()
@@ -549,6 +551,70 @@ func chaser_settles(at_height: Callable, max_frames: int) -> bool:
 		if chaser.is_on_floor() and at_height.call(chaser.global_position.y):
 			return true
 	return false
+
+
+func test_chaser_chains_ledges() -> void:
+	print("[enemy ledge chain]")
+	chaser.aggressive = true
+	chaser.aggro_range = 900.0
+	chaser.attack_interval = 99.0
+	chaser._attack_wait = 99.0
+	chaser._hop_fails = 0
+	chaser._hop_rest = 0.0
+
+	# Player parked on the high ledge (top y=508), out of one-hop reach from the
+	# ground: the grunt must land on the low ledge (top y=640) first, then jump
+	# again from there.
+	await settle_player(Vector2(500, 498), 30)
+	chaser.global_position = Vector2(120, 768)
+	chaser.velocity = Vector2.ZERO
+	var chained: bool = await chaser_settles(func(y: float) -> bool: return y < 530.0, 900)
+	check("chaser chains low ledge then high ledge", chained,
+		"feet y=%.0f x=%.0f" % [chaser.global_position.y, chaser.global_position.x])
+	chaser.aggressive = false
+	chaser.aggro_range = 300.0
+	chaser.attack_interval = 2.4
+	chaser.global_position = Vector2(110, 768)
+	chaser.velocity = Vector2.ZERO
+
+
+## A hop that lands back at the height it took off from is no progress. Two of
+## those in a row must make the grunt stop hopping for a few seconds instead of
+## bouncing in place forever.
+func test_chaser_stops_hop_loop() -> void:
+	print("[enemy hop fatigue]")
+	chaser.aggressive = false
+	chaser._hop_fails = 0
+	chaser._hop_rest = 0.0
+	await settle_player(Vector2(620, 768), 6)
+	chaser.global_position = Vector2(150, 768)
+	chaser.velocity = Vector2.ZERO
+	await frames(6)
+
+	for attempt in 2:
+		chaser._hop_wait = 0.0
+		chaser._hop(10.0, 1.0)
+		await frames(1)
+		var landed: bool = false
+		for i in 90:
+			await get_tree().physics_frame
+			if not chaser._hop_airborne:
+				landed = true
+				break
+		check("dud hop %d comes back down" % (attempt + 1), landed and chaser.is_on_floor(),
+			"airborne=%s" % str(chaser._hop_airborne))
+
+	check("two dud hops start a rest", chaser._hop_rest > 2.0, "rest=%.2f" % chaser._hop_rest)
+	chaser._hop_wait = 0.0
+	chaser._hop(10.0, 1.0)
+	await frames(3)
+	check("no hopping while resting", chaser.is_on_floor() and chaser.velocity.y >= -1.0,
+		"vy=%.0f rest=%.2f" % [chaser.velocity.y, chaser._hop_rest])
+
+	chaser._hop_rest = 0.0
+	chaser._hop_fails = 0
+	chaser.global_position = Vector2(110, 768)
+	chaser.velocity = Vector2.ZERO
 
 
 func test_caster_cast_interrupt() -> void:
