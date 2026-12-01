@@ -47,8 +47,10 @@ jobs:
           curl -sSLo cmdline.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
           unzip -q cmdline.zip -d "$HOME/android/cmdline-tools"
           mv "$HOME/android/cmdline-tools/cmdline-tools" "$HOME/android/cmdline-tools/latest"
-          yes | "$HOME/android/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$HOME/android/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "build-tools;34.0.0" "platforms;android-34" "ndk;23.2.8568313"
+          # `yes` is killed by SIGPIPE when sdkmanager exits, which pipefail would
+          # turn into a failed step; the licenses are accepted either way.
+          yes 2>/dev/null | "$HOME/android/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$HOME/android/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "build-tools;34.0.0" "platforms;android-34"
       - name: Create debug keystore
         run: |
           set -euo pipefail
