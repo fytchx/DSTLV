@@ -2,7 +2,7 @@
 
 How to use: tell your AI "Do T1." It follows the workflow in `CLAUDE.md`. Each task says what is wrong, what done looks like, and where to look. Where this file is unsure, the AI should investigate first and report before changing things.
 
-## T1. Enemy hop loop
+## T1. Enemy hop loop — DONE
 - **Problem:** if the player stands in certain spots, the Vault Grunt hops over and over and never reaches them.
 - **Done when:** after 2 hops that do not land on a new ledge, the grunt stops hopping for about 3 seconds and walks toward the player instead. Then it may try again. Also re-add a test that a grunt chains from the low ledge up to the high ledge (it was removed because it only passed some of the time; make it reliable).
 - **Look at:** `scripts/world/melee_chaser.gd` (`_chase`, `_hop`, `_within_hop_reach`).

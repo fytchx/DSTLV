@@ -9,11 +9,21 @@ extends EnemyBase
 ## the gap between ledges.
 const HOP_BOOST := 1.6
 const CLIMB_REACH := 146.0
+## Hops in a row that fail to land the grunt on a higher ledge before it
+## gives up on hopping for a moment and just walks at the player.
+const HOP_FAILS_BEFORE_REST := 2
+## Seconds the grunt stops hopping once it has burned both attempts.
+@export var hop_rest_time: float = 3.0
 
 var _home: Vector2
 var _patrol_dir: int = 1
 var _hop_dir: int = 0
 var _hop_wait: float = 0.0
+var _hop_rest: float = 0.0
+var _hop_fails: int = 0
+var _hop_airborne: bool = false
+var _hop_left_ground: bool = false
+var _hop_start_y: float = 0.0
 
 
 func _ready() -> void:
@@ -24,6 +34,8 @@ func _ready() -> void:
 
 func _think(delta: float) -> void:
 	_hop_wait = maxf(0.0, _hop_wait - delta)
+	_hop_rest = maxf(0.0, _hop_rest - delta)
+	_settle_hop()
 	if not can_act():
 		_patrol(delta)
 		return
@@ -97,11 +109,35 @@ func _ledge_under_player() -> Node2D:
 
 
 func _hop(height: float, direction: float) -> void:
-	if _hop_wait > 0.0 or not is_on_floor():
+	if _hop_rest > 0.0 or _hop_wait > 0.0 or not is_on_floor():
 		return
 	jump_height(height + 20.0)
 	_hop_dir = 1 if direction >= 0.0 else -1
 	_hop_wait = 0.5
+	_hop_airborne = true
+	_hop_left_ground = false
+	_hop_start_y = global_position.y
+
+
+## Count a finished hop as progress only when it lands the grunt on a ledge
+## above where it took off. After HOP_FAILS_BEFORE_REST duds in a row it stops
+## hopping for a rest, so it walks at the player instead of looping in place.
+func _settle_hop() -> void:
+	if not _hop_airborne:
+		return
+	if not is_on_floor():
+		_hop_left_ground = true
+		return
+	if not _hop_left_ground:
+		return
+	_hop_airborne = false
+	if global_position.y < _hop_start_y - 8.0:
+		_hop_fails = 0
+		return
+	_hop_fails += 1
+	if _hop_fails >= HOP_FAILS_BEFORE_REST:
+		_hop_fails = 0
+		_hop_rest = maxf(hop_rest_time, 0.0)
 
 
 ## The ledge we can reach from here that is closest to the player's height
