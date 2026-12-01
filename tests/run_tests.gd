@@ -13,6 +13,9 @@ var combat: PlayerCombat
 var dummy: TrainingDummy
 var weapon: WeaponAutoAttack
 var animator: ProceduralAnimator
+var chaser: MeleeChaser
+var caster: RangedCaster
+var hud: BattleHUD
 
 
 func _ready() -> void:
@@ -25,6 +28,14 @@ func _ready() -> void:
 	dummy = main.get_node("Enemies/TrainingDummy") as TrainingDummy
 	weapon = player.get_node("WeaponAutoAttack") as WeaponAutoAttack
 	animator = player.get_node("Rig") as ProceduralAnimator
+	chaser = main.get_node("Enemies/MeleeChaser") as MeleeChaser
+	caster = main.get_node("Enemies/RangedCaster") as RangedCaster
+	hud = main.get_node("HUD/Root") as BattleHUD
+	# The two active archetypes stay passive for the movement and dummy checks so
+	# the arena behaves like the quiet training room those checks describe; the
+	# AI checks switch one archetype on at a time.
+	chaser.aggressive = false
+	caster.aggressive = false
 
 	await test_rig_structure()
 	await test_platform_layers()
@@ -46,6 +57,14 @@ func _ready() -> void:
 	await test_interrupt()
 	await test_mana_regen()
 	await test_swing_animation_trigger()
+	await test_hit_stop_recovery()
+	await test_camera_shake()
+	await test_melee_chaser_aggro()
+	await test_caster_cast_interrupt()
+	await test_death_drops_loot()
+	await test_loot_pickup()
+	await test_stat_recalc_on_equip()
+	await test_bag_overlay()
 
 	_report()
 
@@ -424,3 +443,178 @@ func test_swing_animation_trigger() -> void:
 		"rot=%.2f" % animator._arm_r.rotation)
 	await frames(40)
 	check("swing settles back to neutral", animator._swing_blend < 0.1)
+
+
+# --- Milestone 3: juice, archetypes and loot --------------------------------
+
+func test_hit_stop_recovery() -> void:
+	print("[hit stop]")
+	combat.set_spec("guardian")
+	await settle_player(Vector2(470, 768), 10)
+	CombatFeedback.hit_stop(0.05)
+	check("hit stop slows the clock to 0.05", is_equal_approx(Engine.time_scale, 0.05),
+		str(Engine.time_scale))
+	check("hit stop reports itself active", CombatFeedback.is_hit_stop_active())
+	# The stop timer ignores time_scale, so recovery is 0.2 real seconds, not 4.
+	await get_tree().create_timer(0.2, true, false, true).timeout
+	check("hit stop recovers to normal speed", is_equal_approx(Engine.time_scale, 1.0),
+		str(Engine.time_scale))
+	check("clock is clean for later checks", not CombatFeedback.is_hit_stop_active())
+
+
+func test_camera_shake() -> void:
+	print("[camera shake]")
+	var camera := main.get_node("Camera") as ShakeCamera
+	# Silence auto-attacks: their own small hit shakes would restart the envelope
+	# while the check waits for the camera to settle.
+	weapon.set_process(false)
+	weapon.set_physics_process(false)
+	camera.reset()
+	await get_tree().process_frame
+	CombatFeedback.shake(0.8, 0.2)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check("shake bumps the camera", camera.offset.length() > 0.5, str(camera.offset))
+	check("shake tracked as active", camera.is_shaking())
+	await get_tree().create_timer(0.35).timeout
+	check("shake settles back to zero", camera.offset.is_zero_approx(), str(camera.offset))
+	weapon.set_process(true)
+	weapon.set_physics_process(true)
+
+
+func test_melee_chaser_aggro() -> void:
+	print("[enemy aggro]")
+	combat.set_spec("guardian")
+	await settle_player(Vector2(460, 768), 8)
+	chaser.global_position = Vector2(250, 768)
+	chaser.velocity = Vector2.ZERO
+	chaser._attack_wait = 2.0
+	chaser.aggressive = true
+	var start_distance: float = chaser.player_distance()
+	await frames(30)
+	check("chaser closes on the player", chaser.player_distance() < start_distance - 20.0,
+		"%.0f -> %.0f" % [start_distance, chaser.player_distance()])
+	check("chaser flagged as aggroed", chaser.aggroed)
+
+	chaser.global_position = player.global_position + Vector2(-50, 0)
+	chaser._attack_wait = 0.0
+	var hp_before: float = combat.hp
+	await frames(6)
+	check("chaser telegraphs its swing", chaser.is_casting(),
+		"cast=%.2f" % chaser._cast_left)
+	check("telegraph costs no hp yet", is_equal_approx(combat.hp, hp_before))
+	await frames(60)
+	check("telegraphed swing lands", chaser.attacks_landed > 0)
+	check("swing took player hp", combat.hp < hp_before,
+		"%.0f -> %.0f" % [hp_before, combat.hp])
+	chaser.aggressive = false
+
+
+func test_caster_cast_interrupt() -> void:
+	print("[caster interrupt]")
+	caster.aggressive = true
+	caster.global_position = Vector2(560, 768)
+	caster.velocity = Vector2.ZERO
+	caster._attack_wait = 0.0
+	await settle_player(Vector2(440, 768), 4)
+	await frames(20)
+	check("acolyte opens a visible cast", caster.is_casting(),
+		"progress=%.2f" % caster.cast_progress())
+	combat.gcd_left = 0.0
+	combat.cooldowns[3] = 0.0
+	combat._cast_ability = null
+	var activated: bool = combat.try_activate(3)
+	check("interrupt activates against a casting enemy", activated, combat.last_failure())
+	check("acolyte cast cancelled", caster.last_cast_interrupted)
+	check("cast bar cleared", not caster.is_casting())
+	caster.aggressive = false
+
+
+func test_death_drops_loot() -> void:
+	print("[death loot]")
+	chaser.global_position = Vector2(360, 768)
+	await frames(4)
+	var before_count: int = get_tree().get_nodes_in_group("loot").size()
+	chaser.hp = 1.0
+	chaser.take_damage(500.0, "Physical", true, player)
+	await frames(2)
+	check("enemy dies from the blow", not chaser.is_alive())
+	var dropped: int = get_tree().get_nodes_in_group("loot").size() - before_count
+	check("death drops 1-2 pickups", dropped >= 1 and dropped <= 2, "drops=%d" % dropped)
+	chaser._respawn_left = 0.05
+	await frames(8)
+	check("enemy respawns for continuous testing",
+		chaser.is_alive() and is_equal_approx(chaser.hp, chaser.max_hp),
+		"hp=%.0f" % chaser.hp)
+
+
+func test_loot_pickup() -> void:
+	print("[loot pickup]")
+	await settle_player(Vector2(460, 768), 6)
+	var bag_before: int = player.inventory.bag.size()
+	var item := LootTable.roll_gear()
+	var pickup := LootPickup.for_item(item)
+	var parent: Node2D = main.get_node("Enemies") as Node2D
+	parent.add_child(pickup)
+	pickup.global_position = player.global_position + Vector2(76, -30)
+	await frames(3)
+	check("pickup bounces in the arena",
+		is_instance_valid(pickup) and pickup.velocity.length() > 0.0)
+	await frames(90)
+	check("pickup magnetizes into the bag", player.inventory.bag.has(item),
+		"bag %d -> %d" % [bag_before, player.inventory.bag.size()])
+
+
+func test_stat_recalc_on_equip() -> void:
+	print("[equipment]")
+	var inventory: Inventory = player.inventory
+	var haste_before: float = combat.stats.haste
+	var aps_before: float = weapon.effective_aps()
+	var hp_before: float = combat.max_hp()
+	var item := LootItem.new()
+	item.display_name = "Warden's Ember Sallet"
+	item.slot = "helm"
+	item.rarity = "rare"
+	item.bonuses = {"haste": 0.10, "strength": 6.0, "stamina": 2.0}
+	inventory.add_item(item)
+	check("gear lands in the bag", inventory.bag.has(item))
+	inventory.equip(item)
+	check("tap-to-equip fills the slot", inventory.equipped_in("helm") == item)
+	check("haste recalculated on equip",
+		is_equal_approx(combat.stats.haste, haste_before + 0.10),
+		"%.3f -> %.3f" % [haste_before, combat.stats.haste])
+	check("haste raises weapon speed", weapon.effective_aps() > aps_before,
+		"%.2f -> %.2f" % [aps_before, weapon.effective_aps()])
+	check("strength recalculated on equip",
+		is_equal_approx(combat.stats.strength, combat.base_stats.strength + 6.0),
+		"%.1f vs %.1f" % [combat.stats.strength, combat.base_stats.strength + 6.0])
+	check("stamina raises max hp", combat.max_hp() > hp_before,
+		"%.0f -> %.0f" % [hp_before, combat.max_hp()])
+	check("weapon dps sheet value is live", combat.weapon_dps() > 0.0,
+		"%.1f" % combat.weapon_dps())
+	inventory.unequip("helm")
+	inventory.bag.erase(item)
+	check("unequip restores the base haste",
+		is_equal_approx(combat.stats.haste, haste_before),
+		"%.3f" % combat.stats.haste)
+
+
+func test_bag_overlay() -> void:
+	print("[bag overlay]")
+	var button := hud.get_node("BagButton") as Button
+	check("bag button sits in the console header", button != null)
+	var item := LootItem.new()
+	item.display_name = "Cindered Treads"
+	item.slot = "boots"
+	item.rarity = "uncommon"
+	item.bonuses = {"haste": 0.03}
+	player.inventory.add_item(item)
+	button.pressed.emit()
+	await frames(2)
+	check("bag overlay opens over the console", hud.bag.is_open())
+	var rows: int = hud.bag.find_children("*", "Button", true, false).size()
+	check("overlay lists the picked-up item", rows >= 2, "buttons=%d" % rows)
+	button.pressed.emit()
+	await frames(2)
+	check("bag overlay closes", not hud.bag.is_open())
+	player.inventory.bag.erase(item)

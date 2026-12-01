@@ -1,0 +1,32 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/melee_chaser.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/player/player_rig.tscn" id="2_rig"]
+
+[sub_resource type="RectangleShape2D" id="Shape_enemy"]
+size = Vector2(34, 60)
+
+[node name="MeleeChaser" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 9
+floor_snap_length = 6.0
+script = ExtResource("1_script")
+display_name = "Vault Grunt"
+max_hp = 150.0
+armor = 22.0
+move_speed = 124.0
+aggro_range = 300.0
+attack_range = 78.0
+damage_min = 6.0
+damage_max = 11.0
+cast_time = 0.5
+attack_interval = 2.1
+respawn_time = 4.0
+body_tint = Color(0.52, 0.62, 0.46, 1)
+
+[node name="Rig" parent="." instance=ExtResource("2_rig")]
+scale = Vector2(0.82, 0.82)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -30)
+shape = SubResource("Shape_enemy")

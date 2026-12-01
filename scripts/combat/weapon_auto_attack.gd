@@ -20,6 +20,8 @@ signal swung(is_ranged: bool)
 var swing_timer: float = 0.0
 var auto_target: bool = true
 var swings_fired: int = 0
+## Equipped gear adds weapon DPS; it is converted to damage per swing here.
+var gear_dps_bonus: float = 0.0
 
 var _player: GreyboxPlayer
 var _combat: PlayerCombat
@@ -49,8 +51,18 @@ func range_px() -> float:
 
 
 func _interval() -> float:
-	var haste: float = _combat.stats.haste if _combat != null and _combat.stats != null else 0.0
-	return 1.0 / maxf(aps * (1.0 + haste), 0.05)
+	return 1.0 / maxf(effective_aps(), 0.05)
+
+
+func effective_aps() -> float:
+	if _combat == null or _combat.stats == null:
+		return aps
+	return _combat.stats.effective_aps(aps)
+
+
+## Flat damage per swing from an equipped weapon item with its own DPS budget.
+func gear_damage_per_swing() -> float:
+	return gear_dps_bonus / maxf(effective_aps(), 0.2)
 
 
 func _physics_process(delta: float) -> void:
@@ -87,8 +99,12 @@ func _fire_at(target: Node2D) -> void:
 	if guaranteed:
 		_combat.consume_guaranteed_crit()
 
-	var amount: float = float(hit["amount"])
+	var amount: float = float(hit["amount"]) + gear_damage_per_swing()
 	var crit: bool = bool(hit["crit"])
+	if crit:
+		CombatFeedback.impact(0.24, 0.16)
+	else:
+		CombatFeedback.shake(0.12, 0.12)
 	if is_ranged:
 		var origin: Vector2 = _player.global_position + Vector2(0, -40)
 		var aim: Vector2 = target.global_position + Vector2(0, -40)

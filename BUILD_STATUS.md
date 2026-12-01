@@ -1,6 +1,6 @@
 # BUILD_STATUS — DSTLV
 
-Last updated: Milestone 1.5 + Milestone 2 complete.
+Last updated: Milestone 3 complete (combat juice, enemy archetypes, loot & bag sheet).
 
 ## Done
 
@@ -29,11 +29,24 @@ Last updated: Milestone 1.5 + Milestone 2 complete.
 - HUD: HP / resource bars, Heating Up pips, cast bar, buff chips, weapon + attack-mode readout, cooldown sweeps on every slot, spec switcher, auto-target toggle, Passives & Effects overlay, ability-failure toasts, death overlay.
 - `tests/run_tests.tscn`: 71 headless behaviour checks (rig, platforms, joystick jump, drop-through, facing flip, Haste formulas, auto-attack movement rules, targeting, abilities, cooldowns, spec switch, casts, interrupt, guard, mana regen, animation triggers).
 
+### Milestone 3 — Combat juice, enemy archetypes, loot & bag sheet
+- `CombatFeedback` autoload (`scripts/combat/combat_feedback.gd`): `hit_stop(duration)` drops `Engine.time_scale` to 0.05 and restores it from a `create_timer(..., true, false, true)` that ignores time scale; crits stop 0.04 s, Shield Slam / Fireball 0.06 s. Also the shake bus (`shake_requested`).
+- `ShakeCamera` on the arena `Camera2D`: quadratic-falloff directional offset + roll, wired to the bus (small bumps on any weapon hit, bigger on crits, jolts on damage taken), always settles back to exactly zero.
+- `DamageNumber`: randomized upward arc with gravity, crits spawn 1.5x and gold then settle, smooth fade, optional text override for pickup toasts.
+- `EnemyBase` (`scripts/world/enemy_base.gd`) on the procedural rig + `StatBlock`-style armour: above-head HP bar, name, interruptible cast bar, white modulate hit flash, aggro marker, DOWN state with respawn timer, loot drop on death. Contract shared with the dummy (`is_alive`, `is_casting`, `cast_progress`, `interrupt_cast`, `take_damage`).
+- `MeleeChaser` (Vault Grunt, `scenes/enemies/melee_chaser.tscn`): slow patrol, 300 px aggro, chase across platforms (jumps when the player is above), 0.5 s telegraphed cleave on an attack timer.
+- `RangedCaster` (Ley-Acolyte, `scenes/enemies/ranged_caster.tscn`): holds a 180-300 px band, 1.4 s interruptible cast bar, fires a slow dodgable shadow bolt (`Projectile.hostile`).
+- Both archetypes sit in `scenes/main.tscn` next to the passive Training Dummy; they respawn 4-5 s after death.
+- Loot: `LootItem` (slot, rarity, bonuses, weapon DPS), `LootTable` (uncommon/rare rolls over STR/INT/STA/ARM/HASTE/CRIT), `LootPickup` (bounces on the floor, magnets at 112 px, pops a toast) — 1-2 drops per kill.
+- `Inventory` node on the player: bag + 5 equipped slots + gold, sums bonuses and pushes them into `PlayerCombat.set_gear()`; `_apply_gear()` re-derives stats, max HP and weapon DPS per swing.
+- `BagOverlay` + "BAG / STATS" console-header button (B key, X / Esc to close): live HP, Armor, Strength, Intellect, Haste %, Crit %, Weapon DPS, Speed; equipped rows; scrollable bag list where tapping a row equips it and the sheet redraws.
+- `tests/run_tests.tscn`: 105 headless behaviour checks, adding hit-stop recovery, camera shake, chaser aggro/telegraph/damage, caster cast + Warrior interrupt, death loot drops + respawn, pickup magnetization, stat recalculation on equip/unequip and the bag overlay toggle.
+
 ## Verified
 - `godot --headless --path . --import` — clean.
-- `godot --headless --path . res://tests/run_tests.tscn` — 71 passed, 0 failed, exit 0.
-- `godot --headless --path . --quit-after 240` — no script errors.
-- Rendered 720x1280 frames (Guardian, Fire, Fire cast, hit numbers) under Xvfb — no clipping or overlap in the HUD.
+- `godot --headless --path . res://tests/run_tests.tscn` — 105 passed, 0 failed, exit 0 (three consecutive runs).
+- `godot --headless --path . --quit-after 1200` — no script errors with both archetypes aggressive.
+- Rendered 720x1280 frames under Xvfb (archetypes fighting, crit number + coins on the floor, bag sheet, equipped sheet) — labels, cast bars and the overlay do not overlap.
 
 ## Not verified
 - Real-device frame rate (no GPU here; software render only).
@@ -41,5 +54,5 @@ Last updated: Milestone 1.5 + Milestone 2 complete.
 - Touch feel (joystick curve, drop-through timing) needs a device playtest.
 
 ## Next milestone
-- Chamber 1 scripted gatekeeper instance: 2-3 enemy archetypes, gear drops across the 10 slots, Power-Check boss, partial-sight shroud animation.
-- Then: equipment/overlay UI wiring of the socket markers, and the HUD layout editor scaffolding.
+- Chamber 1 scripted gatekeeper instance: handcrafted 2x-screen layout, partial-sight shroud, Power-Check boss using the Milestone 3 archetypes and loot tables.
+- Then: gear sprites parented to the rig sockets, on-use trinket effects, and the HUD layout editor scaffolding.

@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/player/greybox_player.gd" id="2_player"]
@@ -7,6 +7,10 @@
 [ext_resource type="Script" path="res://scripts/combat/player_combat.gd" id="5_combat"]
 [ext_resource type="PackedScene" path="res://scenes/enemies/training_dummy.tscn" id="6_dummy"]
 [ext_resource type="Script" path="res://scripts/ui/battle_hud.gd" id="7_hud"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/melee_chaser.tscn" id="8_chaser"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/ranged_caster.tscn" id="9_caster"]
+[ext_resource type="Script" path="res://scripts/world/shake_camera.gd" id="10_camera"]
+[ext_resource type="Script" path="res://scripts/loot/inventory.gd" id="11_inventory"]
 
 [sub_resource type="RectangleShape2D" id="Shape_player"]
 size = Vector2(36, 62)
@@ -144,12 +148,23 @@ polygon = PackedVector2Array(0, 0, 44, 0, 44, 832, 0, 832)
 color = Color(0.03, 0.035, 0.05, 0.45)
 polygon = PackedVector2Array(676, 0, 720, 0, 720, 832, 676, 832)
 
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(360, 640)
+enabled = true
+script = ExtResource("10_camera")
+
 [node name="Effects" type="Node2D" parent="." groups=["effects"]]
 
 [node name="Enemies" type="Node2D" parent="."]
 
 [node name="TrainingDummy" parent="Enemies" instance=ExtResource("6_dummy")]
 position = Vector2(520, 768)
+
+[node name="MeleeChaser" parent="Enemies" instance=ExtResource("8_chaser")]
+position = Vector2(110, 768)
+
+[node name="RangedCaster" parent="Enemies" instance=ExtResource("9_caster")]
+position = Vector2(662, 768)
 
 [node name="Player" type="CharacterBody2D" parent="."]
 position = Vector2(200, 768)
@@ -169,6 +184,9 @@ script = ExtResource("4_weapon")
 
 [node name="Combat" type="Node2D" parent="Player"]
 script = ExtResource("5_combat")
+
+[node name="Inventory" type="Node" parent="Player"]
+script = ExtResource("11_inventory")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 

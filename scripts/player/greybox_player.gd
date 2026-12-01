@@ -38,6 +38,7 @@ var _joy_drop_latch: bool = false
 
 @onready var rig: ProceduralAnimator = $Rig
 @onready var combat: PlayerCombat = $Combat
+@onready var inventory: Inventory = get_node_or_null("Inventory") as Inventory
 
 
 func _ready() -> void:
@@ -47,6 +48,8 @@ func _ready() -> void:
 	if _jump_button:
 		_jump_button.pressed.connect(_on_jump_button_pressed)
 	combat.setup(self, rig)
+	if inventory != null:
+		inventory.setup(combat)
 
 
 ## The HUD lives in a sibling CanvasLayer, so it hands the controls over once
