@@ -60,6 +60,7 @@ func _ready() -> void:
 	await test_hit_stop_recovery()
 	await test_camera_shake()
 	await test_melee_chaser_aggro()
+	await test_chaser_climbs_platforms()
 	await test_caster_cast_interrupt()
 	await test_death_drops_loot()
 	await test_loot_pickup()
@@ -510,8 +511,50 @@ func test_melee_chaser_aggro() -> void:
 	chaser.aggressive = false
 
 
+func test_chaser_climbs_platforms() -> void:
+	print("[enemy platforming]")
+	check("enemy gravity matches the player's", is_equal_approx(EnemyBase.GRAVITY, player.gravity),
+		"%.0f vs %.0f" % [EnemyBase.GRAVITY, player.gravity])
+	chaser.aggressive = true
+	chaser.aggro_range = 900.0
+	chaser.attack_interval = 99.0
+	chaser._attack_wait = 99.0
+
+	# Player parked on the low ledge (top y=640); chaser starts on the ground.
+	await settle_player(Vector2(230, 630), 30)
+	chaser.global_position = Vector2(120, 768)
+	chaser.velocity = Vector2.ZERO
+	var low_ok: bool = await chaser_settles(func(y: float) -> bool: return y < 660.0, 600)
+	check("chaser climbs onto the low ledge", low_ok, "feet y=%.0f" % chaser.global_position.y)
+
+	# Player back on the ground; chaser stranded on the low ledge must come down.
+	await settle_player(Vector2(230, 768), 30)
+	chaser.global_position = Vector2(230, 630)
+	chaser.velocity = Vector2.ZERO
+	var down_ok: bool = await chaser_settles(func(y: float) -> bool: return y > 740.0, 600)
+	check("chaser drops off a ledge to reach the player", down_ok, "feet y=%.0f" % chaser.global_position.y)
+	chaser.aggressive = false
+	chaser.aggro_range = 300.0
+	chaser.attack_interval = 2.4
+	chaser.global_position = Vector2(110, 768)
+	chaser.velocity = Vector2.ZERO
+
+
+## Run physics frames until the chaser stands on a floor whose feet-y passes
+## `at_height`, or give up. Hit-stop slows game time, so a frame budget alone
+## would make this flaky.
+func chaser_settles(at_height: Callable, max_frames: int) -> bool:
+	for i in max_frames:
+		await get_tree().physics_frame
+		if chaser.is_on_floor() and at_height.call(chaser.global_position.y):
+			return true
+	return false
+
+
 func test_caster_cast_interrupt() -> void:
 	print("[caster interrupt]")
+	# Keep the dummy (which telegraphs swings of its own) out of interrupt range.
+	dummy.global_position = Vector2(680, 768)
 	caster.aggressive = true
 	caster.global_position = Vector2(560, 768)
 	caster.velocity = Vector2.ZERO

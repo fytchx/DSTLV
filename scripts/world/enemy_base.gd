@@ -11,7 +11,12 @@ extends CharacterBody2D
 signal died(enemy: EnemyBase)
 signal respawned(enemy: EnemyBase)
 
-const GRAVITY := 1800.0
+## Keep equal to GreyboxPlayer.gravity so enemies and the hero fall alike
+## (a test enforces it).
+const GRAVITY := 1900.0
+## Tallest ledge an enemy can hop, in px. The hero's own jump apex is ~144.
+const MAX_JUMP_HEIGHT := 160.0
+const ONE_WAY_BIT := 8
 const ACCEL := 1600.0
 
 @export var display_name: String = "Vault Grunt"
@@ -50,6 +55,7 @@ var _player: Node2D
 var _effects: Node
 var _facing: int = -1
 var _rig_base_scale: float = 1.0
+var _drop_left: float = 0.0
 
 @onready var animator: ProceduralAnimator = get_node_or_null("Rig") as ProceduralAnimator
 
@@ -142,6 +148,10 @@ func _physics_process(delta: float) -> void:
 	else:
 		_attack_wait = maxf(0.0, _attack_wait - delta)
 		_think(delta)
+	if _drop_left > 0.0:
+		_drop_left -= delta
+		if _drop_left <= 0.0:
+			collision_mask |= ONE_WAY_BIT
 	if not is_on_floor():
 		velocity.y += GRAVITY * delta
 	move_and_slide()
@@ -193,6 +203,21 @@ func walk(direction: float, delta: float, speed: float) -> void:
 func jump(power: float = 640.0) -> void:
 	if is_on_floor():
 		velocity.y = -power
+
+
+## Jump just high enough to rise `height` px (clamped to what a body can hop).
+func jump_height(height: float) -> void:
+	if is_on_floor():
+		velocity.y = -sqrt(2.0 * GRAVITY * clampf(height, 40.0, MAX_JUMP_HEIGHT))
+
+
+## Fall through the one-way ledge underfoot (same trick the hero uses).
+func drop_through() -> void:
+	if not is_on_floor():
+		return
+	_drop_left = 0.22
+	collision_mask &= ~ONE_WAY_BIT
+	global_position.y += 2.0
 
 
 func begin_cast(label: String, duration: float) -> void:
@@ -252,6 +277,8 @@ func _respawn() -> void:
 	hp = max_hp
 	global_position = _spawn
 	velocity = Vector2.ZERO
+	_drop_left = 0.0
+	collision_mask |= ONE_WAY_BIT
 	_attack_wait = 1.2
 	_flash = 0.0
 	if animator != null:
