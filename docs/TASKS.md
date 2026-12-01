@@ -66,3 +66,6 @@ Read `docs/ARENA.md`. Add Bone Archer, Vault Brute, Cinder Imp, one per request.
 
 ### T16. Cape spring
 Read `docs/ANIMATION.md`. Add the passive follower spring to the cloak sprite.
+
+### T17. Asset import (one sheet type per request)
+The creator adds raw generated sheets (PNG preferred) to `assets/raw/` through the GitHub web uploader. For the sheet type named: remove the background (magenta for gear and enemies, black means keep it and use additive blend), cut the parts or frames, align frames to a common foot baseline in fixed-size cells, downscale to game size (the hero is about 65 game px tall; enemies about 56 to 110), pack into atlases, name files like `enemy_grunt_walk_00.png`, and wire them into the game. Enemy sheets are 12 frames in a 4x3 grid (idle or walk, attack, hurt, death). Frames drift in position and scale, so align them. Keep the original raw sheets untouched.
