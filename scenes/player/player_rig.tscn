@@ -1,0 +1,92 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/procedural_animator.gd" id="1_rig"]
+
+[node name="Rig" type="Skeleton2D"]
+script = ExtResource("1_rig")
+
+[node name="Hip_Bone" type="Bone2D" parent="."]
+position = Vector2(0, -26)
+rest = Transform2D(1, 0, 0, 1, 0, -26)
+length = 4
+
+[node name="Hip_Plate" type="Polygon2D" parent="Hip_Bone"]
+color = Color(0.22, 0.24, 0.29, 1)
+polygon = PackedVector2Array(-11, -6, 11, -6, 9, 5, -9, 5)
+
+[node name="Leg_L_Bone" type="Bone2D" parent="Hip_Bone"]
+position = Vector2(-7, 1)
+rest = Transform2D(1, 0, 0, 1, -7, 1)
+length = 25
+
+[node name="Leg_L_Mesh" type="Polygon2D" parent="Hip_Bone/Leg_L_Bone"]
+color = Color(0.26, 0.28, 0.34, 1)
+polygon = PackedVector2Array(-3.5, 0, 3.5, 0, 3, 18, 4, 25, -4, 25, -3, 18)
+
+[node name="Leg_R_Bone" type="Bone2D" parent="Hip_Bone"]
+position = Vector2(7, 1)
+rest = Transform2D(1, 0, 0, 1, 7, 1)
+length = 25
+
+[node name="Leg_R_Mesh" type="Polygon2D" parent="Hip_Bone/Leg_R_Bone"]
+color = Color(0.30, 0.32, 0.38, 1)
+polygon = PackedVector2Array(-3.5, 0, 3.5, 0, 3, 18, 4, 25, -4, 25, -3, 18)
+
+[node name="Torso_Bone" type="Bone2D" parent="Hip_Bone"]
+position = Vector2(0, 0)
+rest = Transform2D(1, 0, 0, 1, 0, 0)
+length = 22
+
+[node name="Torso_Mesh" type="Polygon2D" parent="Hip_Bone/Torso_Bone"]
+color = Color(0.34, 0.30, 0.33, 1)
+polygon = PackedVector2Array(-5, 2, 5, 2, 11, -8, 10, -18, 4, -23, -4, -23, -10, -18, -11, -8)
+
+[node name="ChestSocket" type="Marker2D" parent="Hip_Bone/Torso_Bone"]
+position = Vector2(0, -12)
+
+[node name="CloakSocket" type="Marker2D" parent="Hip_Bone/Torso_Bone"]
+position = Vector2(-9, -14)
+
+[node name="Head_Bone" type="Bone2D" parent="Hip_Bone/Torso_Bone"]
+position = Vector2(0, -21)
+rest = Transform2D(1, 0, 0, 1, 0, -21)
+length = 10
+
+[node name="Head_Mesh" type="Polygon2D" parent="Hip_Bone/Torso_Bone/Head_Bone"]
+color = Color(0.46, 0.42, 0.40, 1)
+polygon = PackedVector2Array(-7, 1, 7, 1, 8, -5, 5, -11, -5, -11, -8, -5)
+
+[node name="HelmSocket" type="Marker2D" parent="Hip_Bone/Torso_Bone/Head_Bone"]
+position = Vector2(0, -7)
+
+[node name="Arm_L_Bone" type="Bone2D" parent="Hip_Bone/Torso_Bone"]
+position = Vector2(-11, -15)
+rest = Transform2D(1, 0, 0, 1, -11, -15)
+length = 16
+
+[node name="Arm_L_Mesh" type="Polygon2D" parent="Hip_Bone/Torso_Bone/Arm_L_Bone"]
+color = Color(0.30, 0.32, 0.38, 1)
+polygon = PackedVector2Array(-3, 0, 3, 0, 2.5, 9, 3, 16, -3, 16, -2.5, 9)
+
+[node name="OffHandSocket" type="Marker2D" parent="Hip_Bone/Torso_Bone/Arm_L_Bone"]
+position = Vector2(0, 15)
+
+[node name="OffHand_Sprite" type="Polygon2D" parent="Hip_Bone/Torso_Bone/Arm_L_Bone/OffHandSocket"]
+color = Color(0.48, 0.50, 0.55, 1)
+polygon = PackedVector2Array(-14, -6, 4, -6, 8, 6, 4, 22, -14, 22, -18, 8)
+
+[node name="Arm_R_Bone" type="Bone2D" parent="Hip_Bone/Torso_Bone"]
+position = Vector2(11, -15)
+rest = Transform2D(1, 0, 0, 1, 11, -15)
+length = 16
+
+[node name="Arm_R_Mesh" type="Polygon2D" parent="Hip_Bone/Torso_Bone/Arm_R_Bone"]
+color = Color(0.34, 0.36, 0.42, 1)
+polygon = PackedVector2Array(-3, 0, 3, 0, 2.5, 9, 3, 16, -3, 16, -2.5, 9)
+
+[node name="MainHandSocket" type="Marker2D" parent="Hip_Bone/Torso_Bone/Arm_R_Bone"]
+position = Vector2(0, 15)
+
+[node name="MainHand_Sprite" type="Polygon2D" parent="Hip_Bone/Torso_Bone/Arm_R_Bone/MainHandSocket"]
+color = Color(0.62, 0.64, 0.70, 1)
+polygon = PackedVector2Array(-2, 2, 2, 2, 2, 36, 0, 42, -2, 36, -9, 4, -2, 4, 2, 4)

@@ -1,0 +1,610 @@
+class_name PlayerCombat
+extends Node2D
+## Spec state machine: stats, resources, 6-slot abilities, casting, cooldowns,
+## buffs, damage intake and the Haste-driven timers. Rendering and movement are
+## owned elsewhere; this node only changes state and emits the HUD signals.
+
+signal spec_changed(spec: SpecDefinition)
+signal health_changed(current: float, maximum: float)
+signal resource_changed(current: float, maximum: float, kind: String)
+signal charges_changed(count: int, maximum: int)
+signal cast_started(ability_name: String, total: float)
+signal cast_progress_changed(progress: float)
+signal cast_ended()
+signal ability_failed(reason: String)
+signal buffs_changed()
+signal player_died()
+signal player_respawned()
+
+const SLOT_COUNT := 6
+const CHARGES_MAX := 3
+const GCD_BASE := 1.5
+const OUT_OF_COMBAT_TIME := 5.0
+const RESPAWN_TIME := 1.4
+
+var spec: SpecDefinition
+var stats: StatBlock
+var base_stats: StatBlock
+var weapon: WeaponAutoAttack
+var effect_parent: Node
+var auto_target: bool = true
+
+var hp: float = 100.0
+var resource_value: float = 0.0
+var charges: int = 0
+var cooldowns: Array[float] = []
+var gcd_left: float = 0.0
+
+var _player: GreyboxPlayer
+var _animator: ProceduralAnimator
+var _clock: float = 0.0
+var _combat_timer: float = 0.0
+var _cast_ability: Ability
+var _cast_left: float = 0.0
+var _cast_total: float = 0.0
+var _buff_until: Dictionary = {}
+var _absorb: float = 0.0
+var _absorb_until: float = 0.0
+var _guaranteed_crit_until: float = 0.0
+var _dead: bool = false
+var _respawn_left: float = 0.0
+var _spawn_point: Vector2 = Vector2.ZERO
+var _last_failure: String = ""
+
+
+func setup(player: GreyboxPlayer, animator: ProceduralAnimator) -> void:
+	_player = player
+	_animator = animator
+	weapon = player.get_node_or_null("WeaponAutoAttack") as WeaponAutoAttack
+	effect_parent = player.get_parent()
+	_spawn_point = player.global_position
+	if weapon != null:
+		weapon.setup(player, self, animator)
+	for i in SLOT_COUNT:
+		cooldowns.append(0.0)
+	set_spec("guardian")
+
+
+# --- Spec switching ---------------------------------------------------------
+
+func set_spec(spec_id: String) -> void:
+	var next: SpecDefinition = SpecCatalog.get_spec(spec_id)
+	if next == null:
+		push_error("PlayerCombat: unknown spec '%s'" % spec_id)
+		return
+	spec = next
+	base_stats = spec.stats.copy()
+	stats = base_stats.copy()
+	_buff_until.clear()
+	charges = 0
+	gcd_left = 0.0
+	cooldowns.clear()
+	for i in SLOT_COUNT:
+		cooldowns.append(0.0)
+	hp = stats.max_hp
+	resource_value = float(spec.resource.get("start", 0.0))
+	_combat_timer = 0.0
+	_cancel_cast()
+	_absorb = 0.0
+	_guaranteed_crit_until = 0.0
+	_dead = false
+	if _player != null:
+		_player.move_speed = stats.move_speed
+		_player.movement_locked = false
+		_player.visible = true
+	if weapon != null:
+		weapon.auto_target = auto_target
+		weapon.configure(spec.weapon)
+	if _animator != null:
+		_animator.set_loadout(spec.id)
+		_animator.set_guard(false)
+	spec_changed.emit(spec)
+	_emit_vitals()
+
+
+func cycle_spec() -> void:
+	set_spec(SpecCatalog.next_spec_id(spec.id))
+
+
+func toggle_auto_target() -> bool:
+	auto_target = not auto_target
+	if weapon != null:
+		weapon.auto_target = auto_target
+	return auto_target
+
+
+# --- Public read-only state used by the HUD ---------------------------------
+
+func is_casting() -> bool:
+	return _cast_ability != null
+
+
+func is_dead() -> bool:
+	return _dead
+
+
+func cast_progress() -> float:
+	if _cast_total <= 0.0:
+		return 0.0
+	return clampf(1.0 - _cast_left / _cast_total, 0.0, 1.0)
+
+
+func cast_ability_name() -> String:
+	return _cast_ability.display_name if _cast_ability != null else ""
+
+
+func ability_at(slot: int) -> Ability:
+	return spec.ability_at(slot) if spec != null else null
+
+
+func cooldown_at(slot: int) -> float:
+	if slot < 0 or slot >= cooldowns.size():
+		return 0.0
+	return cooldowns[slot]
+
+
+func cooldown_total(slot: int) -> float:
+	var ability: Ability = ability_at(slot)
+	if ability == null or ability.cooldown <= 0.0:
+		return 0.0
+	return stats.effective_cooldown(ability.cooldown, ability.haste_reduces_cd)
+
+
+func resource_max() -> float:
+	return spec.resource_max() if spec != null else 100.0
+
+
+func resource_kind() -> String:
+	return spec.resource_kind() if spec != null else "rage"
+
+
+func max_hp() -> float:
+	return stats.max_hp if stats != null else 100.0
+
+
+func last_failure() -> String:
+	return _last_failure
+
+
+func buffs() -> Array[String]:
+	var active: Array[String] = []
+	for id: String in _buff_until.keys():
+		if _clock < float(_buff_until[id]):
+			active.append(id)
+	return active
+
+
+func has_guaranteed_crit() -> bool:
+	return _clock < _guaranteed_crit_until
+
+
+func consume_guaranteed_crit() -> void:
+	_guaranteed_crit_until = 0.0
+
+
+func absorb_remaining() -> float:
+	return _absorb if _clock < _absorb_until else 0.0
+
+
+# --- Ability activation -----------------------------------------------------
+
+func try_activate(slot: int) -> bool:
+	var ability: Ability = ability_at(slot)
+	if ability == null or _dead:
+		return false
+	if is_casting():
+		return _fail("busy")
+	if cooldown_at(slot) > 0.0:
+		return _fail("cooldown")
+	if gcd_left > 0.0 and not ability.off_gcd:
+		return _fail("gcd")
+	if ability.cost > 0.0 and resource_value < ability.cost:
+		return _fail("resource")
+
+	_pay(ability)
+	if ability.rage_gain > 0.0:
+		add_resource(ability.rage_gain)
+
+	var instant_override: bool = ability.id == "fireball" and charges > 0
+	if ability.cast_time > 0.0 and not instant_override:
+		return _begin_cast(ability, slot)
+	_apply_cooldown(slot, ability)
+	_resolve(ability, slot)
+	return true
+
+
+func _begin_cast(ability: Ability, slot: int) -> bool:
+	_cast_ability = ability
+	_cast_total = maxf(stats.effective_time(ability.cast_time), 0.05)
+	_cast_left = _cast_total
+	if not ability.can_cast_while_moving and _player != null:
+		_player.movement_locked = true
+		_player.velocity.x = 0.0
+	if _animator != null:
+		_animator.start_cast()
+	cast_started.emit(ability.display_name, _cast_total)
+	return true
+
+
+func _cancel_cast() -> void:
+	if _cast_ability == null:
+		return
+	_cast_ability = null
+	_cast_left = 0.0
+	_cast_total = 0.0
+	if _player != null:
+		_player.movement_locked = false
+	if _animator != null:
+		_animator.release_cast()
+	cast_ended.emit()
+
+
+func _finish_cast() -> void:
+	var ability: Ability = _cast_ability
+	var slot: int = _cooldowns_slot_for(ability)
+	_cast_ability = null
+	_cast_left = 0.0
+	_cast_total = 0.0
+	if _player != null:
+		_player.movement_locked = false
+	if _animator != null:
+		_animator.release_cast()
+	cast_ended.emit()
+	if ability != null:
+		_apply_cooldown(slot, ability)
+		_resolve(ability, slot)
+
+
+func _cooldowns_slot_for(ability: Ability) -> int:
+	if spec == null:
+		return 0
+	return spec.abilities.find(ability)
+
+
+func _pay(ability: Ability) -> void:
+	if ability.cost <= 0.0:
+		return
+	_set_resource(resource_value - ability.cost)
+
+
+func _apply_cooldown(slot: int, ability: Ability) -> void:
+	if slot >= 0 and slot < cooldowns.size():
+		cooldowns[slot] = stats.effective_cooldown(ability.cooldown, ability.haste_reduces_cd)
+	if not ability.off_gcd:
+		gcd_left = stats.effective_gcd(GCD_BASE)
+
+
+func add_resource(amount: float) -> void:
+	_set_resource(resource_value + amount)
+
+
+func _set_resource(value: float) -> void:
+	resource_value = clampf(value, 0.0, resource_max())
+	resource_changed.emit(resource_value, resource_max(), resource_kind())
+
+
+func _set_charges(value: int) -> void:
+	charges = clampi(value, 0, CHARGES_MAX)
+	charges_changed.emit(charges, CHARGES_MAX)
+
+
+func _fail(reason: String) -> bool:
+	_last_failure = reason
+	ability_failed.emit(reason)
+	return false
+
+
+# --- Effect resolution (behaviour per data id) ------------------------------
+
+func _resolve(ability: Ability, slot: int) -> void:
+	match ability.id:
+		"shield_slam":
+			var target: Node2D = _target_in_range(ability)
+			_melee_anim()
+			if target != null:
+				_deal(ability, target)
+		"cleave":
+			_melee_anim()
+			for enemy: Node in _enemies_in_arc(ability.radius_px()):
+				_deal(ability, enemy as Node2D)
+		"charge":
+			_do_charge(ability)
+		"interrupt":
+			_do_interrupt(ability)
+		"iron_fortress":
+			_add_buff("iron_fortress", ability.duration)
+			if _animator != null:
+				_animator.set_guard(true)
+		"battle_shout":
+			_add_buff("battle_shout", ability.duration)
+		"scorch":
+			var scorch_target: Node2D = _target_in_range(ability)
+			if scorch_target != null:
+				_deal(ability, scorch_target)
+			if _animator != null:
+				_animator.play_shoot()
+			if ability.charges_gained > 0:
+				_set_charges(charges + ability.charges_gained)
+		"fireball":
+			var bonus: float = 1.0
+			if charges > 0:
+				bonus += ability.charge_damage_bonus
+				_set_charges(0)
+			var fireball_target: Node2D = _target_in_range(ability)
+			if fireball_target != null:
+				_deal(ability, fireball_target, bonus)
+			if _animator != null:
+				_animator.play_shoot()
+		"fire_blast":
+			var blast_target: Node2D = _target_in_range(ability)
+			if blast_target != null:
+				_deal(ability, blast_target)
+			_guaranteed_crit_until = _clock + ability.grants_guaranteed_crit
+			if _animator != null:
+				_animator.play_shoot()
+		"flamestrike":
+			_spawn_zone(ability)
+		"arcane_barrier":
+			_absorb = ability.magnitude
+			_absorb_until = _clock + ability.duration
+			_add_buff("arcane_barrier", ability.duration)
+		"combustion":
+			_add_buff("combustion", ability.duration)
+		_:
+			push_warning("PlayerCombat: no behaviour for ability id '%s'" % ability.id)
+
+
+func _melee_anim() -> void:
+	if _animator != null and weapon != null:
+		_animator.play_melee_swing(stats.effective_aps(weapon.aps))
+
+
+func _target_in_range(ability: Ability) -> Node2D:
+	var facing_filter: int = 0 if auto_target else _player.facing
+	return CombatMath.nearest_enemy(_player.global_position, ability.range_px(), facing_filter)
+
+
+func _enemies_in_arc(radius: float) -> Array[Node]:
+	var facing_filter: int = 0 if auto_target else _player.facing
+	return CombatMath.enemies_in_radius(_player.global_position, radius,
+		facing_filter, PI * 0.5)
+
+
+func _deal(ability: Ability, target: Node2D, multiplier: float = 1.0) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	var guaranteed: bool = has_guaranteed_crit()
+	var hit: Dictionary = CombatMath.roll_hit(ability.damage_min, ability.damage_max,
+		stats, 1.0 if guaranteed else 0.0)
+	if guaranteed:
+		consume_guaranteed_crit()
+	if not ability.has_damage():
+		return
+	var amount: float = float(hit["amount"]) * multiplier
+	var dealt: Variant = target.call("take_damage", amount, ability.school,
+		bool(hit["crit"]), self)
+	on_damage_dealt(float(dealt) if dealt != null else amount)
+
+
+func _do_charge(ability: Ability) -> void:
+	var target: Node2D = _target_in_range(ability)
+	var direction: int = _player.facing
+	if target != null:
+		direction = 1 if target.global_position.x > _player.global_position.x else -1
+	var distance: float = ability.distance_tiles * CombatMath.TILE
+	_player.apply_dash(direction, distance / 0.16, 0.16)
+	var dash_radius: float = 1.3 * CombatMath.TILE
+	await get_tree().create_timer(0.18).timeout
+	if not is_instance_valid(self) or _player == null:
+		return
+	for enemy: Node in CombatMath.enemies_in_radius(_player.global_position, dash_radius):
+		_deal(ability, enemy as Node2D)
+
+
+func _do_interrupt(ability: Ability) -> void:
+	var best: Node2D = null
+	for enemy: Node in CombatMath.enemies_in_radius(_player.global_position,
+			ability.range_px()):
+		if enemy.has_method("is_casting") and bool(enemy.call("is_casting")):
+			best = enemy as Node2D
+			break
+	if best != null:
+		best.call("interrupt_cast")
+		if _animator != null:
+			_animator.play_melee_swing(stats.effective_aps(weapon.aps))
+		CombatMath.pop_damage(effect_parent, best.global_position + Vector2(0, -96),
+			0.0, UITokens.GUARD)
+
+
+func _spawn_zone(ability: Ability) -> void:
+	var position: Vector2 = _player.global_position
+	var target: Node2D = _target_in_range(ability)
+	if target != null:
+		position = target.global_position
+	var zone := DamageZone.new()
+	zone.radius = ability.radius_px()
+	zone.duration = ability.duration
+	zone.tick_interval = ability.tick_interval
+	zone.damage_min = ability.damage_min
+	zone.damage_max = ability.damage_max
+	zone.school = ability.school
+	zone.color = UITokens.school_color(ability.school)
+	effect_parent.add_child(zone)
+	zone.global_position = position
+
+
+func spawn_projectile(origin: Vector2, direction: Vector2, amount: float,
+		school: String, crit: bool) -> void:
+	var projectile := Projectile.new()
+	projectile.direction = direction
+	projectile.damage = amount
+	projectile.school = school
+	projectile.crit = crit
+	projectile.color = UITokens.school_color(school)
+	projectile.source_combat = self
+	effect_parent.add_child(projectile)
+	projectile.global_position = origin
+
+
+# --- Buffs ------------------------------------------------------------------
+
+func _add_buff(id: String, duration: float) -> void:
+	_buff_until[id] = _clock + maxf(duration, 0.1)
+	_refresh_stats()
+	buffs_changed.emit()
+
+
+func _buff_active(id: String) -> bool:
+	return _buff_until.has(id) and _clock < float(_buff_until[id])
+
+
+func _expire_buffs() -> void:
+	var changed: bool = false
+	for id: String in _buff_until.keys():
+		if _clock >= float(_buff_until[id]):
+			_buff_until.erase(id)
+			changed = true
+			if id == "iron_fortress" and _animator != null:
+				_animator.set_guard(false)
+			if id == "arcane_barrier":
+				_absorb = 0.0
+	if changed:
+		_refresh_stats()
+		buffs_changed.emit()
+
+
+func _refresh_stats() -> void:
+	if base_stats == null:
+		return
+	var before_max: float = stats.max_hp if stats != null else base_stats.max_hp
+	stats = base_stats.copy()
+	if _buff_active("battle_shout"):
+		stats.strength += 8.0
+		stats.max_hp += 30.0
+	if _buff_active("combustion"):
+		stats.haste += 0.20
+		stats.crit_chance += 0.20
+	if _player != null:
+		_player.move_speed = stats.move_speed
+	if stats.max_hp > before_max:
+		hp += stats.max_hp - before_max
+	hp = minf(hp, stats.max_hp)
+
+
+# --- Frame loop -------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	_clock += delta
+	if _dead:
+		_respawn_left -= delta
+		if _respawn_left <= 0.0:
+			_respawn()
+		return
+
+	for i in cooldowns.size():
+		cooldowns[i] = maxf(0.0, cooldowns[i] - delta)
+	gcd_left = maxf(0.0, gcd_left - delta)
+	_combat_timer += delta
+	_expire_buffs()
+	_tick_resource(delta)
+
+	if _cast_ability != null:
+		_cast_left -= delta
+		if _animator != null:
+			_animator.set_cast_progress(cast_progress())
+		cast_progress_changed.emit(cast_progress())
+		if _cast_left <= 0.0:
+			_finish_cast()
+
+
+func _tick_resource(delta: float) -> void:
+	if spec == null:
+		return
+	match resource_kind():
+		"rage":
+			if _combat_timer > OUT_OF_COMBAT_TIME and resource_value > 0.0:
+				_set_resource(resource_value - float(spec.resource.get("decay", 0.0)) * delta)
+		"mana":
+			var regen: float = float(spec.resource.get("regen", 0.0))
+			if regen > 0.0 and resource_value < resource_max():
+				_set_resource(resource_value + regen * delta)
+
+
+# --- Damage in --------------------------------------------------------------
+
+func hurt(amount: float, school: String) -> void:
+	if _dead:
+		return
+	var damage: float = amount
+	if school == "Fire":
+		damage *= (1.0 - stats.fire_res)
+	else:
+		damage *= (1.0 - stats.phys_res)
+	damage = CombatMath.armor_mitigation(damage, stats.armor)
+	if _buff_active("iron_fortress"):
+		damage *= (1.0 - 0.40)
+	var absorbed: float = 0.0
+	if _absorb > 0.0 and _clock < _absorb_until:
+		absorbed = minf(_absorb, damage)
+		_absorb -= absorbed
+		damage -= absorbed
+		CombatMath.pop_damage(effect_parent, _player.global_position + Vector2(0, -72),
+			absorbed, UITokens.SHIELD)
+	hp = maxf(0.0, hp - damage)
+	_combat_timer = 0.0
+	if resource_kind() == "rage":
+		add_resource(float(spec.resource.get("gain_on_damage_taken", 0.0)))
+	health_changed.emit(hp, max_hp())
+	if _animator != null:
+		_animator.play_hurt()
+	_flash_player()
+	if hp <= 0.0:
+		_die()
+
+
+func on_damage_dealt(_amount: float) -> void:
+	_combat_timer = 0.0
+	if spec != null and resource_kind() == "rage":
+		add_resource(float(spec.resource.get("gain_on_damage_dealt", 0.0)))
+
+
+func _flash_player() -> void:
+	if _player == null:
+		return
+	_player.modulate = Color(1.0, 0.55, 0.55)
+	var tween := create_tween()
+	tween.tween_property(_player, "modulate", Color.WHITE, UITokens.MOTION_MED)
+
+
+func _die() -> void:
+	_dead = true
+	_respawn_left = RESPAWN_TIME
+	_cancel_cast()
+	if _player != null:
+		_player.velocity = Vector2.ZERO
+		_player.movement_locked = true
+		if _animator != null:
+			_animator.visible = false
+	player_died.emit()
+
+
+func _respawn() -> void:
+	_dead = false
+	hp = max_hp()
+	_set_resource(float(spec.resource.get("start", 0.0)))
+	_set_charges(0)
+	if _player != null:
+		_player.global_position = _spawn_point
+		_player.velocity = Vector2.ZERO
+		_player.movement_locked = false
+		if _animator != null:
+			_animator.visible = true
+	health_changed.emit(hp, max_hp())
+	player_respawned.emit()
+
+
+func _emit_vitals() -> void:
+	health_changed.emit(hp, max_hp())
+	resource_changed.emit(resource_value, resource_max(), resource_kind())
+	charges_changed.emit(charges, CHARGES_MAX)
+	buffs_changed.emit()

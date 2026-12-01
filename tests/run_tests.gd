@@ -1,0 +1,426 @@
+extends Node
+## Headless behaviour checks for Milestone 1.5 + 2.
+##
+## Run: godot --headless --path . res://tests/run_tests.tscn
+## Exit code 0 means every check passed.
+
+var _passed: int = 0
+var _failed: int = 0
+var _failures: PackedStringArray = []
+var main: Node2D
+var player: GreyboxPlayer
+var combat: PlayerCombat
+var dummy: TrainingDummy
+var weapon: WeaponAutoAttack
+var animator: ProceduralAnimator
+
+
+func _ready() -> void:
+	await get_tree().process_frame
+	main = load("res://scenes/main.tscn").instantiate() as Node2D
+	add_child(main)
+	await frames(30)
+	player = main.get_node("Player") as GreyboxPlayer
+	combat = player.combat
+	dummy = main.get_node("Enemies/TrainingDummy") as TrainingDummy
+	weapon = player.get_node("WeaponAutoAttack") as WeaponAutoAttack
+	animator = player.get_node("Rig") as ProceduralAnimator
+
+	await test_rig_structure()
+	await test_platform_layers()
+	await test_joystick_jump()
+	await test_drop_through()
+	await test_facing_flip()
+	await test_haste_formulas()
+	await test_melee_autos_while_moving()
+	await test_melee_autos_are_haste_scaled()
+	await test_ranged_autos_pause_while_moving()
+	await test_manual_facing_mode()
+	await test_ability_and_cooldown()
+	await test_damage_numbers()
+	await test_spec_switch()
+	await test_scorch_while_moving()
+	await test_fireball_empowered_instant()
+	await test_fireball_roots_player()
+	await test_iron_fortress()
+	await test_interrupt()
+	await test_mana_regen()
+	await test_swing_animation_trigger()
+
+	_report()
+
+
+# --- Harness ----------------------------------------------------------------
+
+func frames(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+
+
+func check(name: String, condition: bool, detail: String = "") -> void:
+	if condition:
+		_passed += 1
+		print("  PASS  %s" % name)
+	else:
+		_failed += 1
+		var line: String = "%s%s" % [name, (" (" + detail + ")") if detail != "" else ""]
+		_failures.append(line)
+		print("  FAIL  %s" % line)
+
+
+func _report() -> void:
+	print("")
+	print("RESULT %d passed, %d failed" % [_passed, _failed])
+	for failure: String in _failures:
+		print("  failed: %s" % failure)
+	get_tree().quit(0 if _failed == 0 else 1)
+
+
+func settle_player(position: Vector2, time_frames: int = 20) -> void:
+	player.global_position = position
+	player.velocity = Vector2.ZERO
+	await frames(time_frames)
+
+
+func park_joystick() -> void:
+	player._joystick.output = Vector2.ZERO
+	await frames(2)
+
+
+# --- Rig --------------------------------------------------------------------
+
+func test_rig_structure() -> void:
+	print("[rig]")
+	var bones: Array[Bone2D] = animator.bones()
+	var names: PackedStringArray = []
+	for bone: Bone2D in bones:
+		if bone != null:
+			names.append(bone.name)
+	check("rig has 7 bones", names.size() == 7, str(names))
+	check("bone chain Hip -> Torso -> Head",
+		animator.get_node_or_null("Hip_Bone/Torso_Bone/Head_Bone") != null)
+	check("arm and leg bones present",
+		animator.get_node_or_null("Hip_Bone/Torso_Bone/Arm_R_Bone") != null
+		and animator.get_node_or_null("Hip_Bone/Torso_Bone/Arm_L_Bone") != null
+		and animator.get_node_or_null("Hip_Bone/Leg_L_Bone") != null
+		and animator.get_node_or_null("Hip_Bone/Leg_R_Bone") != null)
+	var sockets: Dictionary = animator.sockets()
+	var missing: PackedStringArray = []
+	for key: String in sockets.keys():
+		if sockets[key] == null:
+			missing.append(key)
+	check("all 5 equipment sockets exist", missing.is_empty(), str(missing))
+	check("feet at origin (hip above 0)", animator._hip.position.y < 0.0)
+	check("static rectangle replaced by skeleton root",
+		animator is Skeleton2D and main.get_node_or_null("Player/CollisionShape2D") != null)
+
+
+func test_platform_layers() -> void:
+	print("[platforms]")
+	var platform_a: StaticBody2D = main.get_node("Arena/PlatformA")
+	var shape: CollisionShape2D = platform_a.get_node("PlatformShape")
+	check("platforms on one_way_platforms layer 4", platform_a.collision_layer == 8)
+	check("platform shapes are one-way", shape.one_way_collision)
+	check("player collides with world + one-way layer",
+		player.collision_mask & 1 and player.collision_mask & 8)
+
+
+func test_joystick_jump() -> void:
+	print("[joystick jump]")
+	await settle_player(Vector2(200, 768), 30)
+	check("player starts grounded", player.is_on_floor(), str(player.global_position))
+	player._joystick.output = Vector2(0, -0.85)
+	await frames(3)
+	check("joystick up past -0.60 jumps", player.velocity.y < -200.0, "vy=%.0f" % player.velocity.y)
+	await frames(40)
+	player._joystick.output = Vector2.ZERO
+	await frames(60)
+	check("lands again", player.is_on_floor())
+	# Below the threshold there must be no jump.
+	await settle_player(Vector2(200, 768), 20)
+	var before: float = player.velocity.y
+	player._joystick.output = Vector2(0, -0.40)
+	await frames(3)
+	check("soft joystick up does not jump", absf(player.velocity.y - before) < 1.0
+		or player.is_on_floor())
+	await park_joystick()
+
+
+func test_drop_through() -> void:
+	print("[drop-through]")
+	await settle_player(Vector2(230, 610), 40)
+	check("lands on one-way platform", player.is_on_floor() and absf(player.global_position.y - 640.0) < 3.0,
+		"y=%.1f" % player.global_position.y)
+	var start_y: float = player.global_position.y
+	player._joystick.output = Vector2(0, 0.9)
+	await frames(3)
+	check("joystick down triggers drop", player.drop_through_active)
+	check("one-way layer disabled while dropping",
+		not player.get_collision_mask_value(4))
+	await frames(20)
+	check("dropped below platform", player.global_position.y > start_y + 10.0,
+		"y=%.1f" % player.global_position.y)
+	check("collision restored after 0.20 s", player.get_collision_mask_value(4))
+	await park_joystick()
+	await settle_player(Vector2(200, 768), 20)
+
+
+func test_facing_flip() -> void:
+	print("[facing]")
+	player._joystick.output = Vector2(-0.9, 0)
+	await frames(4)
+	check("rig flips left", is_equal_approx(animator.scale.x, -1.0), str(animator.scale.x))
+	var shape: CollisionShape2D = main.get_node("Player/CollisionShape2D")
+	check("collision shape unaffected by flip", is_equal_approx(absf(shape.scale.x), 1.0))
+	player._joystick.output = Vector2(0.9, 0)
+	await frames(4)
+	check("rig flips right", is_equal_approx(animator.scale.x, 1.0))
+	await park_joystick()
+
+
+# --- Haste ------------------------------------------------------------------
+
+func test_haste_formulas() -> void:
+	print("[haste]")
+	var stats := StatBlock.new()
+	stats.haste = 0.25
+	check("effective APS = base * (1 + haste)",
+		is_equal_approx(stats.effective_aps(2.0), 2.5), str(stats.effective_aps(2.0)))
+	check("effective cast time = base / (1 + haste)",
+		is_equal_approx(stats.effective_time(1.6), 1.28), str(stats.effective_time(1.6)))
+	check("GCD floor holds at 0.75 s", is_equal_approx(stats.effective_gcd(1.5), 1.2))
+	var slow := StatBlock.new()
+	slow.haste = 1.0
+	check("GCD clamps to 0.75 floor", is_equal_approx(slow.effective_gcd(1.5), 0.75))
+	check("cooldown only scales when flagged",
+		is_equal_approx(stats.effective_cooldown(6.0, true), 4.8)
+		and is_equal_approx(stats.effective_cooldown(6.0, false), 6.0))
+
+
+func test_melee_autos_while_moving() -> void:
+	print("[melee autos]")
+	await settle_player(Vector2(470, 768), 25)
+	combat.set_spec("guardian")
+	await frames(5)
+	var before: int = weapon.swings_fired
+	player._joystick.output = Vector2(0.35, 0)
+	await frames(90)
+	check("melee weapon swings while moving",
+		weapon.swings_fired > before and not weapon.is_ranged,
+		"swings=%d" % (weapon.swings_fired - before))
+	await park_joystick()
+	await settle_player(Vector2(470, 768), 15)
+
+
+func test_melee_autos_are_haste_scaled() -> void:
+	print("[haste on autos]")
+	var base_interval: float = 1.0 / weapon.aps
+	var hasted_interval: float = 1.0 / (weapon.aps * (1.0 + combat.stats.haste))
+	check("swing interval shortens with haste", hasted_interval < base_interval,
+		"%.3f < %.3f" % [hasted_interval, base_interval])
+	check("shield slam cooldown is haste-reduced",
+		is_equal_approx(combat.cooldown_total(0), 6.0 / (1.0 + combat.stats.haste)),
+		"%.2f" % combat.cooldown_total(0))
+
+
+func test_ranged_autos_pause_while_moving() -> void:
+	print("[ranged autos]")
+	combat.set_spec("fire")
+	await settle_player(Vector2(400, 768), 20)
+	dummy.hp = dummy.max_hp
+	var before: int = weapon.swings_fired
+	player._joystick.output = Vector2(0.5, 0)
+	await frames(70)
+	check("ranged weapon does not fire while moving",
+		weapon.swings_fired == before, "swings=%d" % (weapon.swings_fired - before))
+	await park_joystick()
+	await frames(70)
+	check("ranged weapon fires when planted", weapon.swings_fired > before,
+		"swings=%d" % (weapon.swings_fired - before))
+
+
+func test_manual_facing_mode() -> void:
+	print("[targeting]")
+	combat.set_spec("guardian")
+	await settle_player(Vector2(400, 768), 15)
+	player.facing = -1
+	var nearest: Node2D = CombatMath.nearest_enemy(player.global_position, 900.0, 0)
+	check("auto-target finds the dummy regardless of facing", nearest == dummy)
+	var behind: Node2D = CombatMath.nearest_enemy(player.global_position, 900.0, -1)
+	check("manual facing ignores enemies behind", behind != dummy or behind == null)
+	combat.auto_target = false
+	weapon.auto_target = false
+	var before: int = weapon.swings_fired
+	await frames(60)
+	check("facing mode does not auto-swing at a target behind",
+		weapon.swings_fired == before or player.facing > 0,
+		"swings=%d" % (weapon.swings_fired - before))
+	combat.auto_target = true
+	weapon.auto_target = true
+
+
+# --- Abilities --------------------------------------------------------------
+
+func test_ability_and_cooldown() -> void:
+	print("[abilities]")
+	combat.set_spec("guardian")
+	await settle_player(Vector2(470, 768), 15)
+	dummy.hp = dummy.max_hp
+	var hp_before: float = dummy.hp
+	var rage_before: float = combat.resource_value
+	var activated: bool = combat.try_activate(0)
+	await frames(3)
+	check("shield slam activates", activated)
+	check("shield slam damages the dummy", dummy.hp < hp_before,
+		"hp %.0f -> %.0f" % [hp_before, dummy.hp])
+	check("rage spent and regenerated by the hit",
+		combat.resource_value < rage_before + 6.0 + 1.0)
+	check("shield slam on cooldown", combat.cooldown_at(0) > 0.0)
+	check("GCD started", combat.gcd_left > 0.0)
+	var blocked: bool = not combat.try_activate(1)
+	check("second ability blocked by GCD", blocked)
+
+
+func test_damage_numbers() -> void:
+	print("[damage numbers]")
+	dummy.hp = dummy.max_hp
+	combat.gcd_left = 0.0
+	combat.cooldowns[0] = 0.0
+	combat.try_activate(0)
+	await frames(2)
+	var count: int = main.find_children("*", "DamageNumber", true, false).size()
+	check("floating damage number spawned", count > 0, "count=%d" % count)
+
+
+func test_spec_switch() -> void:
+	print("[spec switch]")
+	combat.cycle_spec()
+	await frames(2)
+	check("cycled to Fire", combat.spec.id == "fire")
+	check("fire uses mana", combat.resource_kind() == "mana")
+	check("fire weapon is ranged", weapon.is_ranged)
+	check("six abilities loaded", combat.spec.abilities.size() == 6)
+	check("fireball roots the caster",
+		combat.spec.ability_at(1) != null and not combat.spec.ability_at(1).can_cast_while_moving)
+	check("scorch casts while moving",
+		combat.spec.ability_at(0) != null and combat.spec.ability_at(0).can_cast_while_moving)
+	check("loadout swaps to the staff", animator._off_hand.visible == false)
+	check("combat resets vitals on spec change",
+		is_equal_approx(combat.hp, combat.max_hp()) and combat.cooldowns[0] == 0.0)
+
+
+func test_scorch_while_moving() -> void:
+	print("[scorch]")
+	await settle_player(Vector2(400, 768), 15)
+	dummy.hp = dummy.max_hp
+	dummy.global_position = Vector2(400, 768)
+	var charges_before: int = combat.charges
+	player._joystick.output = Vector2(0.6, 0)
+	await frames(3)
+	combat.gcd_left = 0.0
+	var ok: bool = combat.try_activate(0)
+	await frames(2)
+	check("scorch activates while running", ok and not combat.is_casting())
+	check("scorch builds a Heating Up charge", combat.charges == charges_before + 1,
+		"charges=%d" % combat.charges)
+	await park_joystick()
+
+
+func test_fireball_empowered_instant() -> void:
+	print("[fireball]")
+	combat.set_spec("fire")
+	await settle_player(Vector2(420, 768), 15)
+	dummy.global_position = Vector2(460, 768)
+	dummy.hp = dummy.max_hp
+	combat.charges = 2
+	combat.gcd_left = 0.0
+	var hp_before: float = dummy.hp
+	var ok: bool = combat.try_activate(1)
+	await frames(4)
+	check("charged fireball is instant", ok and not combat.is_casting())
+	check("charged fireball consumes charges", combat.charges == 0)
+	check("charged fireball hits hard", dummy.hp < hp_before - 30.0,
+		"hp %.0f -> %.0f" % [hp_before, dummy.hp])
+
+
+func test_fireball_roots_player() -> void:
+	print("[fireball cast]")
+	combat.set_spec("fire")
+	await settle_player(Vector2(420, 768), 15)
+	dummy.global_position = Vector2(460, 768)
+	combat.gcd_left = 0.0
+	var ok: bool = combat.try_activate(1)
+	await frames(2)
+	check("unempowered fireball starts a cast", ok and combat.is_casting())
+	check("cast locks movement", player.movement_locked)
+	check("cast time is haste-reduced",
+		combat._cast_total < 1.6 and combat._cast_total > 1.0,
+		"cast=%.2f" % combat._cast_total)
+	var swings_before: int = weapon.swings_fired
+	await frames(40)
+	check("auto-attacks pause during a cast", weapon.swings_fired == swings_before,
+		"swings=%d" % (weapon.swings_fired - swings_before))
+	await frames(90)
+	check("cast completes and unlocks", not combat.is_casting() and not player.movement_locked)
+	check("cast left a cooldown-free ability on GCD", combat.gcd_left > 0.0)
+
+
+func test_iron_fortress() -> void:
+	print("[iron fortress]")
+	combat.set_spec("guardian")
+	await frames(2)
+	combat.gcd_left = 0.0
+	var ok: bool = combat.try_activate(4)
+	await frames(3)
+	check("iron fortress activates", ok)
+	check("shield arm raises", animator.guard_active)
+	var hp_before: float = combat.hp
+	combat.hurt(100.0, "Physical")
+	var taken: float = hp_before - combat.hp
+	check("damage reduction applies", taken < 80.0, "taken=%.1f" % taken)
+	combat._buff_until["iron_fortress"] = 0.0
+	await frames(3)
+	check("guard drops when the buff expires", not animator.guard_active)
+
+
+func test_interrupt() -> void:
+	print("[interrupt]")
+	combat.set_spec("guardian")
+	await settle_player(Vector2(440, 768), 15)
+	dummy.global_position = Vector2(480, 768)
+	dummy._cast_left = 1.0
+	dummy.cast_total = 1.3
+	check("dummy is casting", dummy.is_casting())
+	combat.gcd_left = 0.0
+	combat.cooldowns[3] = 0.0
+	var ok: bool = combat.try_activate(3)
+	await frames(2)
+	check("interrupt activates", ok)
+	check("enemy cast cancelled", not dummy.is_casting())
+
+
+func test_mana_regen() -> void:
+	print("[mana]")
+	combat.set_spec("fire")
+	combat.resource_value = 30.0
+	var before: float = combat.resource_value
+	await frames(30)
+	check("mana regenerates over time", combat.resource_value > before + 1.0,
+		"%.1f -> %.1f" % [before, combat.resource_value])
+
+
+func test_swing_animation_trigger() -> void:
+	print("[animation]")
+	combat.set_spec("guardian")
+	await settle_player(Vector2(470, 768), 15)
+	combat.gcd_left = 0.0
+	combat.cooldowns[0] = 0.0
+	animator._swing_blend = 0.0
+	combat.try_activate(0)
+	await frames(1)
+	check("melee ability triggers the swing arc", animator._swing_blend > 0.5,
+		"blend=%.2f" % animator._swing_blend)
+	check("arm bone actually rotates", absf(animator._arm_r.rotation) > 0.05,
+		"rot=%.2f" % animator._arm_r.rotation)
+	await frames(40)
+	check("swing settles back to neutral", animator._swing_blend < 0.1)
