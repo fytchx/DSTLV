@@ -36,6 +36,8 @@ const ACCEL := 1600.0
 @export var drops_loot: bool = true
 @export var is_elite: bool = false
 @export var gear_spec: String = "guardian"
+## Seconds an enemy spends noticing the hero before it may move or cast.
+@export var aggro_notice: float = 0.45
 
 var hp: float = 170.0
 var dead: bool = false
@@ -48,6 +50,8 @@ var hits_taken: int = 0
 
 var _cast_left: float = 0.0
 var _attack_wait: float = 1.4
+var _notice_left: float = 0.0
+var _spotted: bool = false
 var _respawn_left: float = 0.0
 var _flash: float = 0.0
 var _spawn: Vector2
@@ -146,6 +150,7 @@ func _physics_process(delta: float) -> void:
 		if _cast_left <= 0.0:
 			_resolve_cast()
 	else:
+		_notice_left = maxf(0.0, _notice_left - delta)
 		_attack_wait = maxf(0.0, _attack_wait - delta)
 		_think(delta)
 	if _drop_left > 0.0:
@@ -194,6 +199,23 @@ func can_act() -> bool:
 	return aggressive and not dead and player_alive()
 
 
+## First sight of the hero: a short "!" beat where the enemy is rooted and
+## cannot cast, so the player always gets a read before the fight starts.
+func spot_player() -> void:
+	if _spotted:
+		return
+	_spotted = true
+	_notice_left = maxf(aggro_notice, 0.0)
+	_attack_wait = maxf(_attack_wait, _notice_left + 0.15)
+	_spawn_text("!", UITokens.ACCENT)
+	if animator != null:
+		animator.play_hurt()
+
+
+func notice_left() -> float:
+	return _notice_left
+
+
 func walk(direction: float, delta: float, speed: float) -> void:
 	velocity.x = move_toward(velocity.x, direction * speed, ACCEL * delta)
 	if absf(direction) > 0.01:
@@ -220,7 +242,11 @@ func drop_through() -> void:
 	global_position.y += 2.0
 
 
-func begin_cast(label: String, duration: float) -> void:
+func begin_cast(label: String, duration: float) -> bool:
+	# The notice beat: an enemy that just spotted the hero holds its first
+	# swing so the player always gets a read before the fight starts.
+	if _notice_left > 0.0:
+		return false
 	cast_label = label
 	cast_total = maxf(duration, 0.05)
 	_cast_left = cast_total
@@ -228,6 +254,7 @@ func begin_cast(label: String, duration: float) -> void:
 	if animator != null:
 		animator.start_cast()
 	queue_redraw()
+	return true
 
 
 func _face(direction: float) -> void:

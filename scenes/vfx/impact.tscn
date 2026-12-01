@@ -1,0 +1,17 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/vfx/vfx_burst.gd" id="1_burst"]
+[ext_resource type="Shader" path="res://shaders/vfx_impact.gdshader" id="2_shader"]
+
+[sub_resource type="QuadMesh" id="Quad_impact"]
+size = Vector2(120, 120)
+
+[sub_resource type="ShaderMaterial" id="Mat_impact"]
+shader = ExtResource("2_shader")
+
+[node name="Impact" type="Node2D"]
+script = ExtResource("1_burst")
+
+[node name="Mesh" type="MeshInstance2D" parent="."]
+mesh = SubResource("Quad_impact")
+material = SubResource("Mat_impact")

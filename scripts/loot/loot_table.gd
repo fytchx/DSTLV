@@ -17,10 +17,11 @@ const NOUNS := {
 	"off_hand": ["Bulwark", "Tome"],
 	"helm": ["Sallet", "Hood", "Crown"],
 	"chest": ["Hauberk", "Robe", "Cuirass"],
-	"boots": ["Greaves", "Treads", "Striders"],
+	"legs": ["Greaves", "Treads", "Legguards"],
+	"cloak": ["Cloak", "Drape", "Mantle"],
 }
 
-const SLOTS: Array[String] = ["main_hand", "off_hand", "helm", "chest", "boots"]
+const SLOTS: Array[String] = ["main_hand", "off_hand", "helm", "chest", "legs", "cloak"]
 
 const STAT_RANGES := {
 	"strength": Vector2(4.0, 9.0),

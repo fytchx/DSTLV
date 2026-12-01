@@ -21,6 +21,7 @@ damage_min = 6.0
 damage_max = 11.0
 cast_time = 0.5
 attack_interval = 2.1
+aggro_notice = 0.5
 respawn_time = 4.0
 body_tint = Color(0.52, 0.62, 0.46, 1)
 

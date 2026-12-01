@@ -60,6 +60,7 @@ func _ready() -> void:
 	await test_hit_stop_recovery()
 	await test_camera_shake()
 	await test_melee_chaser_aggro()
+	await test_enemy_notice_beat()
 	await test_chaser_climbs_platforms()
 	await test_chaser_chains_ledges()
 	await test_chaser_stops_hop_loop()
@@ -68,6 +69,9 @@ func _ready() -> void:
 	await test_loot_pickup()
 	await test_stat_recalc_on_equip()
 	await test_bag_overlay()
+	await test_class_spec_armour()
+	await test_world_modules()
+	await test_vfx_layer()
 
 	_report()
 
@@ -131,7 +135,12 @@ func test_rig_structure() -> void:
 	for key: String in sockets.keys():
 		if sockets[key] == null:
 			missing.append(key)
-	check("all 5 equipment sockets exist", missing.is_empty(), str(missing))
+	check("all 6 equipment sockets exist", missing.is_empty(), str(missing))
+	check("armour pieces hang on their sockets",
+		animator.get_node_or_null("Hip_Bone/Torso_Bone/Head_Bone/HelmSocket/Helm_Sprite") != null
+		and animator.get_node_or_null("Hip_Bone/Torso_Bone/ChestSocket/Chest_Sprite") != null
+		and animator.get_node_or_null("Hip_Bone/Torso_Bone/CloakSocket/Cloak_Sprite") != null
+		and animator.get_node_or_null("Hip_Bone/LegsSocket") != null)
 	check("feet at origin (hip above 0)", animator._hip.position.y < 0.0)
 	check("static rectangle replaced by skeleton root",
 		animator is Skeleton2D and main.get_node_or_null("Player/CollisionShape2D") != null)
@@ -312,6 +321,11 @@ func test_damage_numbers() -> void:
 	await frames(2)
 	var count: int = main.find_children("*", "DamageNumber", true, false).size()
 	check("floating damage number spawned", count > 0, "count=%d" % count)
+	# T2: the weapon auto attack was the named path with no popup.
+	weapon._apply_to(dummy, 3.0, false)
+	await frames(2)
+	var after: int = main.find_children("*", "DamageNumber", true, false).size()
+	check("weapon auto attack pops a number", after > count, "count=%d -> %d" % [count, after])
 
 
 func test_spec_switch() -> void:
@@ -714,7 +728,7 @@ func test_bag_overlay() -> void:
 	check("bag button sits in the console header", button != null)
 	var item := LootItem.new()
 	item.display_name = "Cindered Treads"
-	item.slot = "boots"
+	item.slot = "legs"
 	item.rarity = "uncommon"
 	item.bonuses = {"haste": 0.03}
 	player.inventory.add_item(item)
@@ -727,3 +741,106 @@ func test_bag_overlay() -> void:
 	await frames(2)
 	check("bag overlay closes", not hud.bag.is_open())
 	player.inventory.bag.erase(item)
+
+
+func test_enemy_notice_beat() -> void:
+	print("[enemy notice]")
+	chaser.aggressive = false
+	chaser.aggroed = false
+	chaser._spotted = false
+	chaser._notice_left = 0.0
+	chaser._cast_left = 0.0
+	chaser.global_position = player.global_position + Vector2(-40, 0)
+	chaser._attack_wait = 0.0
+	chaser.aggressive = true
+	await frames(2)
+	check("first sight starts a notice beat", chaser.notice_left() > 0.0,
+		"%.2f" % chaser.notice_left())
+	var accepted: bool = chaser.begin_cast("Cleave", 0.4)
+	check("no cast may start during the notice", not accepted and not chaser.is_casting())
+	await frames(int(ceil(chaser.aggro_notice * 60.0)) + 8)
+	check("notice expires", chaser.notice_left() <= 0.0, "%.2f" % chaser.notice_left())
+	chaser.aggressive = false
+
+
+func test_class_spec_armour() -> void:
+	print("[class spec armour]")
+	combat.set_spec("guardian")
+	await frames(2)
+	var guardian_helm: Sprite2D = animator.gear_piece("helm")
+	check("guardian helm loads its texture", guardian_helm != null and guardian_helm.texture != null)
+	check("guardian spec is recorded", animator.gear_spec() == "guardian", animator.gear_spec())
+	var guardian_texture: Texture2D = guardian_helm.texture if guardian_helm != null else null
+	animator.equip_spec_set("fire")
+	await frames(2)
+	var fire_helm: Sprite2D = animator.gear_piece("helm")
+	check("fire helm loads a different design",
+		fire_helm != null and fire_helm.texture != null and fire_helm.texture != guardian_texture)
+	check("armour covers all four slots",
+		animator.gear_piece("helm") != null and animator.gear_piece("chest") != null
+		and animator.gear_piece("legs") != null and animator.gear_piece("cloak") != null)
+	var boot_l: Sprite2D = animator.get_node_or_null("Hip_Bone/Leg_L_Bone/Boot_L") as Sprite2D
+	var boot_r: Sprite2D = animator.get_node_or_null("Hip_Bone/Leg_R_Bone/Boot_R") as Sprite2D
+	check("legs texture feeds two rigid boot sprites",
+		boot_l != null and boot_r != null and boot_l.texture == boot_r.texture
+		and boot_l.region_rect.position.x == 0.0 and boot_r.region_rect.position.x == 64.0)
+
+	animator.set_gear_tier(1)
+	await frames(2)
+	var t1: Color = fire_helm.modulate if fire_helm != null else Color.WHITE
+	var t1_glow: float = animator.gear_glow()
+	animator.set_gear_tier(3)
+	await frames(2)
+	var t3: Color = fire_helm.modulate if fire_helm != null else Color.WHITE
+	check("tier 3 brightens the armour", t3.v > t1.v, "%.2f -> %.2f" % [t1.v, t3.v])
+	check("tier 3 turns the rune glow on", animator.gear_glow() > t1_glow)
+	combat.set_gear_tier(2)
+	check("tier runs through combat to the rig", animator.gear_tier() == 2)
+	combat.set_gear_tier(1)
+	combat.set_spec("guardian")
+	await frames(2)
+
+
+func test_world_modules() -> void:
+	print("[world modules]")
+	var chamber: Node2D = load("res://scenes/world/dungeon_chamber.tscn").instantiate() as Node2D
+	add_child(chamber)
+	await frames(2)
+	var kinds: Array[int] = []
+	for child: Node in chamber.get_children():
+		if child is ArenaModule:
+			kinds.append(int((child as ArenaModule).kind))
+	check("chamber offers floor, platform, one-way ledge and hazard",
+		kinds.has(0) and kinds.has(1) and kinds.has(2) and kinds.has(3), str(kinds))
+	var ledge: ArenaModule = chamber.get_node("LedgeOneWay") as ArenaModule
+	check("one-way ledge sits on the one-way layer", ledge.collision_layer == 8)
+	check("module adds its own collision shape",
+		ledge.get_node_or_null("CollisionShape2D") != null)
+	chamber.queue_free()
+	await frames(2)
+
+	var env: WorldEnvironment = main.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	check("main scene has a WorldEnvironment", env != null)
+	if env != null and env.environment != null:
+		check("HDR glow is enabled at 0.6", env.environment.glow_enabled
+			and is_equal_approx(env.environment.glow_intensity, 0.6),
+			"%.2f" % env.environment.glow_intensity)
+		check("glow threshold sits at 1.0", is_equal_approx(env.environment.glow_hdr_threshold, 1.0))
+
+
+func test_vfx_layer() -> void:
+	print("[vfx]")
+	check("combat owns a pooled vfx layer", combat._vfx != null)
+	var layer := VfxLayer.new()
+	add_child(layer)
+	await frames(2)
+	check("pools are prewarmed", layer.pool_size("impact") >= 4 and layer.pool_size("slash") >= 2,
+		"impact=%d slash=%d" % [layer.pool_size("impact"), layer.pool_size("slash")])
+	layer.play("impact", Vector2.ZERO, Color.ORANGE)
+	layer.play("slash", Vector2.ZERO, Color.ORANGE, 1)
+	check("impact plays from the pool", layer.active_count("impact") == 1)
+	check("slash plays from the pool", layer.active_count("slash") == 1)
+	check("schools have their own colours",
+		layer.school_color("fire") != layer.school_color("frost"))
+	layer.queue_free()
+	await frames(2)

@@ -14,6 +14,9 @@ length = 4
 color = Color(0.22, 0.24, 0.29, 1)
 polygon = PackedVector2Array(-11, -6, 11, -6, 9, 5, -9, 5)
 
+[node name="LegsSocket" type="Marker2D" parent="Hip_Bone"]
+position = Vector2(0, 1)
+
 [node name="Leg_L_Bone" type="Bone2D" parent="Hip_Bone"]
 position = Vector2(-7, 1)
 rest = Transform2D(1, 0, 0, 1, -7, 1)
@@ -23,6 +26,13 @@ length = 25
 color = Color(0.26, 0.28, 0.34, 1)
 polygon = PackedVector2Array(-3.5, 0, 3.5, 0, 3, 18, 4, 25, -4, 25, -3, 18)
 
+[node name="Boot_L" type="Sprite2D" parent="Hip_Bone/Leg_L_Bone"]
+position = Vector2(0, 12)
+texture_filter = 2
+scale = Vector2(0.5, 0.5)
+region_enabled = true
+region_rect = Rect2(0, 0, 64, 128)
+
 [node name="Leg_R_Bone" type="Bone2D" parent="Hip_Bone"]
 position = Vector2(7, 1)
 rest = Transform2D(1, 0, 0, 1, 7, 1)
@@ -31,6 +41,13 @@ length = 25
 [node name="Leg_R_Mesh" type="Polygon2D" parent="Hip_Bone/Leg_R_Bone"]
 color = Color(0.30, 0.32, 0.38, 1)
 polygon = PackedVector2Array(-3.5, 0, 3.5, 0, 3, 18, 4, 25, -4, 25, -3, 18)
+
+[node name="Boot_R" type="Sprite2D" parent="Hip_Bone/Leg_R_Bone"]
+position = Vector2(0, 12)
+texture_filter = 2
+scale = Vector2(0.5, 0.5)
+region_enabled = true
+region_rect = Rect2(64, 0, 64, 128)
 
 [node name="Torso_Bone" type="Bone2D" parent="Hip_Bone"]
 position = Vector2(0, 0)
@@ -44,8 +61,17 @@ polygon = PackedVector2Array(-5, 2, 5, 2, 11, -8, 10, -18, 4, -23, -4, -23, -10,
 [node name="ChestSocket" type="Marker2D" parent="Hip_Bone/Torso_Bone"]
 position = Vector2(0, -12)
 
+[node name="Chest_Sprite" type="Sprite2D" parent="Hip_Bone/Torso_Bone/ChestSocket"]
+texture_filter = 2
+scale = Vector2(0.5, 0.5)
+
 [node name="CloakSocket" type="Marker2D" parent="Hip_Bone/Torso_Bone"]
 position = Vector2(-9, -14)
+
+[node name="Cloak_Sprite" type="Sprite2D" parent="Hip_Bone/Torso_Bone/CloakSocket"]
+z_index = -1
+texture_filter = 2
+scale = Vector2(0.5, 0.5)
 
 [node name="Head_Bone" type="Bone2D" parent="Hip_Bone/Torso_Bone"]
 position = Vector2(0, -21)
@@ -58,6 +84,10 @@ polygon = PackedVector2Array(-7, 1, 7, 1, 8, -5, 5, -11, -5, -11, -8, -5)
 
 [node name="HelmSocket" type="Marker2D" parent="Hip_Bone/Torso_Bone/Head_Bone"]
 position = Vector2(0, -7)
+
+[node name="Helm_Sprite" type="Sprite2D" parent="Hip_Bone/Torso_Bone/Head_Bone/HelmSocket"]
+texture_filter = 2
+scale = Vector2(0.5, 0.5)
 
 [node name="Arm_L_Bone" type="Bone2D" parent="Hip_Bone/Torso_Bone"]
 position = Vector2(-11, -15)

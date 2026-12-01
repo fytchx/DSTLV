@@ -177,6 +177,12 @@ func _draw_stats(font: Font) -> void:
 	var hint_y: float = 68.0 + 4.0 * STAT_ROW_HEIGHT + 18.0
 	draw_string(font, Vector2(22, hint_y), "EQUIPPED", HORIZONTAL_ALIGNMENT_LEFT, -1,
 		UITokens.FONT_SMALL, UITokens.TEXT_MUTED)
+	# Tier accent: the sheet states how upgraded the cosmetic set is, in the
+	# same colour the rig glows with.
+	var tier: int = combat.gear_tier
+	var tier_color: Color = UITokens.TEXT_DIM.lerp(UITokens.ACCENT, float(tier - 1) / 2.0)
+	draw_string(font, Vector2(120, hint_y), "TIER %d" % tier,
+		HORIZONTAL_ALIGNMENT_LEFT, 120, UITokens.FONT_SMALL, tier_color)
 	var slot_y: float = hint_y + 10.0
 	for slot: String in Inventory.SLOTS:
 		var item: LootItem = inventory.equipped_in(slot)

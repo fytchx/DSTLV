@@ -8,6 +8,8 @@ extends Skeleton2D
 ## and scale with effective attacks per second.
 
 const HIP_REST := Vector2(0, -26)
+const GEAR_SETS_PATH := "res://data/gear_sets.json"
+const GEAR_TIERS_PATH := "res://data/gear_tiers.json"
 var SWORD_POLYGON := PackedVector2Array([
 	Vector2(-9, -2), Vector2(9, -2), Vector2(9, 3), Vector2(3, 3),
 	Vector2(2, 34), Vector2(0, 40), Vector2(-2, 34), Vector2(-3, 3), Vector2(-9, 3),
@@ -31,6 +33,23 @@ var _main_hand: Polygon2D
 var _off_hand: Polygon2D
 var _torso_mesh: Polygon2D
 var _hip_plate: Polygon2D
+
+# Cosmetic class-spec armour: 4 slots drawn over the mannequin, plus the tier
+# tint/glow that reads T1 iron -> T2 runed -> T3 heroic on either spec.
+var _helm_sprite: Sprite2D
+var _chest_sprite: Sprite2D
+var _cloak_sprite: Sprite2D
+var _boot_l: Sprite2D
+var _boot_r: Sprite2D
+var _gear_sets: Dictionary = {}
+var _gear_tiers: Dictionary = {}
+var _gear_tint: Color = Color.WHITE
+var _gear_glow: float = 0.0
+var _weapon_tint: Color = Color.WHITE
+var _weapon_glow_l: Polygon2D
+var _weapon_glow_r: Polygon2D
+var _spec_id: String = "guardian"
+var _gear_tier: int = 1
 
 var _idle_time: float = 0.0
 var _stride: float = 0.0
@@ -65,6 +84,12 @@ func _ready() -> void:
 	_off_hand = $Hip_Bone/Torso_Bone/Arm_L_Bone/OffHandSocket/OffHand_Sprite
 	_torso_mesh = $Hip_Bone/Torso_Bone/Torso_Mesh
 	_hip_plate = $Hip_Bone/Hip_Plate
+	_helm_sprite = get_node_or_null("Hip_Bone/Torso_Bone/Head_Bone/HelmSocket/Helm_Sprite")
+	_chest_sprite = get_node_or_null("Hip_Bone/Torso_Bone/ChestSocket/Chest_Sprite")
+	_cloak_sprite = get_node_or_null("Hip_Bone/Torso_Bone/CloakSocket/Cloak_Sprite")
+	_boot_l = get_node_or_null("Hip_Bone/Leg_L_Bone/Boot_L")
+	_boot_r = get_node_or_null("Hip_Bone/Leg_R_Bone/Boot_R")
+	_load_gear_data()
 	if _player != null and _player.get("move_speed") != null:
 		_max_speed = float(_player.get("move_speed"))
 	set_loadout("guardian")
@@ -76,6 +101,7 @@ func sockets() -> Dictionary:
 		"helm": get_node_or_null("Hip_Bone/Torso_Bone/Head_Bone/HelmSocket"),
 		"chest": get_node_or_null("Hip_Bone/Torso_Bone/ChestSocket"),
 		"cloak": get_node_or_null("Hip_Bone/Torso_Bone/CloakSocket"),
+		"legs": get_node_or_null("Hip_Bone/LegsSocket"),
 		"main_hand": get_node_or_null("Hip_Bone/Torso_Bone/Arm_R_Bone/MainHandSocket"),
 		"off_hand": get_node_or_null("Hip_Bone/Torso_Bone/Arm_L_Bone/OffHandSocket"),
 	}
@@ -105,6 +131,157 @@ func set_loadout(spec_id: String) -> void:
 		_off_hand.visible = true
 		_torso_mesh.color = Color(0.36, 0.29, 0.27)
 		_hip_plate.color = Color(0.24, 0.24, 0.27)
+	equip_spec_set(spec_id)
+
+
+# --- Class-spec armour -------------------------------------------------------
+
+func _load_gear_data() -> void:
+	_gear_sets = _read_json(GEAR_SETS_PATH)
+	_gear_tiers = _read_json(GEAR_TIERS_PATH)
+	_ensure_glow(_helm_sprite)
+	_ensure_glow(_chest_sprite)
+	_ensure_glow(_cloak_sprite)
+	_ensure_glow(_boot_l)
+	_ensure_glow(_boot_r)
+	_weapon_glow_l = _ensure_polygon_glow(_main_hand)
+	_weapon_glow_r = _ensure_polygon_glow(_off_hand)
+	set_gear_tier(_gear_tier)
+
+
+func _read_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		push_warning("ProceduralAnimator: missing %s" % path)
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return parsed if parsed is Dictionary else {}
+
+
+## Swap the 4 cosmetic pieces to the given spec's art. Unknown ids are ignored.
+func equip_spec_set(spec_id: String) -> void:
+	if _gear_sets.is_empty():
+		return
+	var spec: Dictionary = _gear_sets.get(spec_id, {})
+	if spec.is_empty():
+		return
+	_spec_id = spec_id
+	var pieces: Dictionary = spec.get("pieces", {})
+	_set_piece(_helm_sprite, _texture_or_null(pieces.get("helm", "")))
+	_set_piece(_chest_sprite, _texture_or_null(pieces.get("chest", "")))
+	_set_piece(_cloak_sprite, _texture_or_null(pieces.get("cloak", "")))
+	var legs: Texture2D = _texture_or_null(pieces.get("legs", ""))
+	# One legs texture, two sprites: the left boot reads its left half region.
+	_set_piece(_boot_l, legs)
+	_set_piece(_boot_r, legs)
+	_apply_gear_tint()
+
+
+func _set_piece(sprite: Sprite2D, texture: Texture2D) -> void:
+	if sprite == null:
+		return
+	sprite.texture = texture
+	sprite.visible = texture != null
+	var glow: Sprite2D = sprite.get_node_or_null("Glow") as Sprite2D
+	if glow != null:
+		glow.texture = texture
+
+
+func _texture_or_null(path: String) -> Texture2D:
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return null
+	return load(path) as Texture2D
+
+
+func _ensure_glow(sprite: Sprite2D) -> void:
+	if sprite == null or sprite.get_node_or_null("Glow") != null:
+		return
+	var glow := Sprite2D.new()
+	glow.name = "Glow"
+	glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	glow.scale = Vector2(1.12, 1.12)
+	glow.region_enabled = sprite.region_enabled
+	glow.region_rect = sprite.region_rect
+	glow.material = _additive_material()
+	glow.visible = false
+	sprite.add_child(glow)
+
+
+func _ensure_polygon_glow(weapon: Polygon2D) -> Polygon2D:
+	if weapon == null:
+		return null
+	var existing: Polygon2D = weapon.get_node_or_null("Glow") as Polygon2D
+	if existing != null:
+		return existing
+	var glow := Polygon2D.new()
+	glow.name = "Glow"
+	glow.polygon = weapon.polygon
+	glow.color = Color(0, 0, 0, 0)
+	glow.material = _additive_material()
+	glow.visible = false
+	weapon.add_child(glow)
+	return glow
+
+
+func _additive_material() -> CanvasItemMaterial:
+	var material := CanvasItemMaterial.new()
+	material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	return material
+
+
+## Tier look: T1 tarnished iron, T2 forged/runed, T3 heroic with rune glow.
+func set_gear_tier(tier: int) -> void:
+	_gear_tier = clampi(tier, 1, 3)
+	var cfg: Dictionary = _gear_tiers.get(str(_gear_tier), {})
+	if cfg.is_empty():
+		return
+	var tint: Array = cfg.get("tint", [1.0, 1.0, 1.0])
+	var weapon: Array = cfg.get("weapon_tint", [1.0, 1.0, 1.0])
+	_gear_tint = Color(tint[0], tint[1], tint[2])
+	_weapon_tint = Color(weapon[0], weapon[1], weapon[2])
+	_gear_glow = float(cfg.get("glow", 0.0))
+	_apply_gear_tint()
+
+
+func gear_tier() -> int:
+	return _gear_tier
+
+
+func gear_glow() -> float:
+	return _gear_glow
+
+
+func gear_spec() -> String:
+	return _spec_id
+
+
+func gear_piece(piece: String) -> Sprite2D:
+	match piece:
+		"helm": return _helm_sprite
+		"chest": return _chest_sprite
+		"cloak": return _cloak_sprite
+		"legs": return _boot_l
+	return null
+
+
+func _apply_gear_tint() -> void:
+	for sprite: Sprite2D in [_helm_sprite, _chest_sprite, _cloak_sprite, _boot_l, _boot_r]:
+		if sprite == null:
+			continue
+		sprite.modulate = _gear_tint
+		var glow: Sprite2D = sprite.get_node_or_null("Glow") as Sprite2D
+		if glow != null:
+			glow.modulate = Color(UITokens.ACCENT, clampf(_gear_glow * 0.55, 0.0, 1.0))
+			glow.visible = _gear_glow > 0.01 and sprite.visible
+	var glow_alpha: float = clampf(_gear_glow * 0.45, 0.0, 1.0)
+	for weapon: Polygon2D in [_main_hand, _off_hand]:
+		if weapon == null:
+			continue
+		weapon.modulate = _weapon_tint
+		var glow: Polygon2D = weapon.get_node_or_null("Glow") as Polygon2D
+		if glow != null:
+			glow.polygon = weapon.polygon
+			glow.color = Color(UITokens.ACCENT, glow_alpha)
+			glow.visible = _gear_glow > 0.01 and weapon.visible
 
 
 ## Snappy swing arc on Arm_R. Duration follows effective APS: a 2.0 APS weapon
@@ -201,12 +378,30 @@ func _process(delta: float) -> void:
 
 	_torso.rotation = -0.11 * _run_blend + breathe + _hurt * 0.30
 	_head.rotation = -_torso.rotation * 0.55 + sin(_idle_time * 1.1) * 0.02
+	# Head leads the run: a small forward tilt that reads as intent.
+	var facing: float = float(_player.get("facing")) if _player.get("facing") != null else 1.0
+	_head.rotation -= 0.07 * _run_blend * facing
 
 	var fall: float = clampf(_player.velocity.y / 700.0, -1.0, 1.0)
 	var leg_l_run: float = sin(_stride) * 0.72 * _run_blend
 	var leg_r_run: float = -sin(_stride) * 0.72 * _run_blend
 	_leg_l.rotation = lerpf(leg_l_run, -0.62 + fall * 0.18, _air_blend)
 	_leg_r.rotation = lerpf(leg_r_run, 0.78 - fall * 0.20, _air_blend)
+
+	# Boots are children of the leg bones; a light counter-rotation keeps the
+	# greaves reading as rigid plates instead of following the whole shin.
+	if _boot_l != null:
+		_boot_l.rotation = -_leg_l.rotation * 0.35
+	if _boot_r != null:
+		_boot_r.rotation = -_leg_r.rotation * 0.35
+
+	# Cloak hangs behind the torso and lags the body: still when idle, streaming
+	# back with speed, snapping on landing.
+	if _cloak_sprite != null:
+		var drag: float = clampf(_player.velocity.x / maxf(_max_speed, 1.0), -1.0, 1.0)
+		_cloak_sprite.rotation = -0.10 * _run_blend - drag * 0.18 \
+			+ sin(_idle_time * 1.9) * 0.04 * (1.0 - _run_blend) \
+			+ _air_blend * 0.22 + _hurt * 0.10
 
 	var arm_l_base: float = lerpf(-sin(_stride) * 0.55 * _run_blend, -0.95, _air_blend)
 	_arm_l.rotation = lerpf(arm_l_base, -2.15, _guard_blend)

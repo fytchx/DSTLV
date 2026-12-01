@@ -3,16 +3,18 @@
 ## State
 Milestones 1 to 3 done: portrait HUD with floating joystick and 1x2x3 staircase hotbar, Skeleton2D rig with procedural animation, Guardian and Fire specs, weapon auto attacks, combat juice (hit stop, shake, damage numbers), two enemy types (Vault Grunt, Ley-Acolyte), training dummy, loot, inventory and bag screen. Enemies can climb and drop through ledges. The grunt stops hopping for 3 seconds after two hops that gain no height (T1).
 
+T2-T10 added: enemies pause on first sight (`aggro_notice`), gear is a cosmetic 4-piece class set (helm, chest, legs, cloak) with per-spec art in `data/gear_sets.json`, three tier looks in `data/gear_tiers.json` with glow, a modular arena kit and HDR WorldEnvironment, pooled impact/slash/cast VFX, and extra rigid motion (head lead, boot counter-swing, cloak drag).
+
 ## Run and test
 - Import: `godot --headless --path . --import`
-- Tests: `godot --headless --path . res://tests/run_tests.tscn` (113 checks, all passing at last run)
+- Tests: `godot --headless --path . res://tests/run_tests.tscn` (137 checks, all passing at last run)
 - APK: GitHub, Actions tab, latest `Build` run, artifact `dstlv-debug-apk`.
 
 ## Known issues
-See `docs/TASKS.md` (T2 and T3 are open).
+The GL Compatibility renderer does not draw WorldEnvironment glow; tier glow is faked with additive sprites. Armour art is placeholder. See `docs/TASKS.md` "Later (not yet)".
 
 ## Not verified on a device
-Frame rate and touch feel have only been checked by the creator by hand.
+Frame rate and touch feel have only been checked by the creator by hand. Armour alignment and bloom have not been seen on a phone.
 
 ## Next
-After T2 and T3: Chamber 1 scripted gatekeeper instance (see `docs/DESIGN.md` section 7), then gear sprites on the rig sockets.
+Chamber 1 scripted gatekeeper instance (see `docs/DESIGN.md` section 7), then real class-spec armour art.

@@ -40,7 +40,10 @@ func _think(delta: float) -> void:
 		_patrol(delta)
 		return
 	var distance: float = player_distance()
-	aggroed = distance <= aggro_range
+	var in_range: bool = distance <= aggro_range
+	if in_range and not aggroed:
+		spot_player()
+	aggroed = in_range
 	if not aggroed:
 		_patrol(delta)
 		return

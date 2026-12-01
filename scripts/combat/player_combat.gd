@@ -28,7 +28,10 @@ var base_stats: StatBlock
 var gear: Dictionary = {}
 var weapon: WeaponAutoAttack
 var effect_parent: Node
+var _vfx: VfxLayer
 var auto_target: bool = true
+## Cosmetic armour tier: 1 tarnished iron, 2 forged/runed, 3 heroic glow.
+@export_range(1, 3) var gear_tier: int = 1
 
 var hp: float = 100.0
 var resource_value: float = 0.0
@@ -58,12 +61,21 @@ func setup(player: GreyboxPlayer, animator: ProceduralAnimator) -> void:
 	_animator = animator
 	weapon = player.get_node_or_null("WeaponAutoAttack") as WeaponAutoAttack
 	effect_parent = player.get_parent()
+	_vfx = null
+	if effect_parent != null:
+		_vfx = effect_parent.get_node_or_null("Effects/VfxLayer") as VfxLayer
+		if _vfx == null:
+			_vfx = VfxLayer.new()
+			_vfx.name = "VfxLayer"
+			var holder: Node = effect_parent.get_node_or_null("Effects")
+			(holder if holder != null else effect_parent).add_child(_vfx)
 	_spawn_point = player.global_position
 	if weapon != null:
 		weapon.setup(player, self, animator)
 	for i in SLOT_COUNT:
 		cooldowns.append(0.0)
 	set_spec("guardian")
+	set_gear_tier(gear_tier)
 
 
 # --- Spec switching ---------------------------------------------------------
@@ -100,6 +112,7 @@ func set_spec(spec_id: String) -> void:
 	if _animator != null:
 		_animator.set_loadout(spec.id)
 		_animator.set_guard(false)
+		_animator.set_gear_tier(gear_tier)
 	spec_changed.emit(spec)
 	_emit_vitals()
 
@@ -354,6 +367,20 @@ func _resolve(ability: Ability, slot: int) -> void:
 			_add_buff("combustion", ability.duration)
 		_:
 			push_warning("PlayerCombat: no behaviour for ability id '%s'" % ability.id)
+	_play_ability_vfx(ability)
+
+
+func _play_ability_vfx(ability: Ability) -> void:
+	if _vfx == null:
+		return
+	var tint: Color = _vfx.school_color(ability.school.to_lower())
+	var facing: int = 1
+	if _player != null and _player.get("facing") != null:
+		facing = int(_player.get("facing"))
+	if ability.kind.begins_with("melee") or ability.id in ["shield_slam", "cleave", "charge"]:
+		_vfx.play("slash", global_position + Vector2(20.0 * facing, -34.0), tint, facing)
+	else:
+		_vfx.play("cast", global_position + Vector2(0, -38), tint)
 
 
 func _melee_anim() -> void:
@@ -388,6 +415,9 @@ func _deal(ability: Ability, target: Node2D, multiplier: float = 1.0) -> void:
 	var heavy: bool = ability.id == "shield_slam" or ability.id == "fireball"
 	if heavy or bool(hit["crit"]):
 		CombatFeedback.impact(0.55 if heavy else 0.24, 0.22 if heavy else 0.16, heavy)
+	if _vfx != null:
+		_vfx.play("impact", target.global_position + Vector2(0, -26),
+			_vfx.school_color(ability.school.to_lower()))
 	on_damage_dealt(float(dealt) if dealt != null else amount)
 
 
@@ -520,6 +550,16 @@ func set_gear(bonus: Dictionary) -> void:
 	_refresh_stats()
 	hp = minf(hp + maxf(0.0, max_hp() - before_max), max_hp())
 	health_changed.emit(hp, max_hp())
+	# Re-tinting in place: the rig keeps its textures, only the tier look moves.
+	if _animator != null:
+		_animator.set_gear_tier(gear_tier)
+
+
+## Upgrade or downgrade the cosmetic armour/spec look while playing.
+func set_gear_tier(value: int) -> void:
+	gear_tier = clampi(value, 1, 3)
+	if _animator != null:
+		_animator.set_gear_tier(gear_tier)
 
 
 func gear_bonus(key: String) -> float:
@@ -608,6 +648,9 @@ func hurt(amount: float, school: String) -> void:
 	_flash_player()
 	if damage > 0.5:
 		CombatFeedback.shake(0.42, 0.22)
+		if _vfx != null:
+			_vfx.play("impact", _player.global_position + Vector2(0, -34),
+				_vfx.school_color(school.to_lower()))
 	if hp <= 0.0:
 		_die()
 

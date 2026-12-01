@@ -7,7 +7,7 @@ extends Node
 signal changed
 signal equipped_changed(item: LootItem)
 
-const SLOTS: Array[String] = ["main_hand", "off_hand", "helm", "chest", "boots"]
+const SLOTS: Array[String] = ["main_hand", "off_hand", "helm", "chest", "legs", "cloak"]
 
 var bag: Array[LootItem] = []
 var equipped: Dictionary = {}

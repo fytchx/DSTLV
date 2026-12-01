@@ -11,7 +11,8 @@ const SLOT_LABELS := {
 	"off_hand": "Off Hand",
 	"helm": "Helm",
 	"chest": "Chest",
-	"boots": "Boots",
+	"legs": "Legs",
+	"cloak": "Cloak",
 }
 
 const STAT_LABELS := {

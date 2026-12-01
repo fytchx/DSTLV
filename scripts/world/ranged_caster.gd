@@ -18,7 +18,10 @@ func _think(delta: float) -> void:
 		walk(0.0, delta, 0.0)
 		return
 	var distance: float = player_distance()
-	aggroed = distance <= aggro_range
+	var in_range: bool = distance <= aggro_range
+	if in_range and not aggroed:
+		spot_player()
+	aggroed = in_range
 	if not aggroed:
 		walk(0.0, delta, 0.0)
 		return

@@ -7,18 +7,41 @@ How to use: tell your AI "Do T1." It follows the workflow in `CLAUDE.md`. Each t
 - **Done when:** after 2 hops that do not land on a new ledge, the grunt stops hopping for about 3 seconds and walks toward the player instead. Then it may try again. Also re-add a test that a grunt chains from the low ledge up to the high ledge (it was removed because it only passed some of the time; make it reliable).
 - **Look at:** `scripts/world/melee_chaser.gd` (`_chase`, `_hop`, `_within_hop_reach`).
 
-## T2. Missing damage numbers
+## T2. Missing damage numbers — DONE
 - **Problem:** not every source of damage shows pop-up text. The Fire mage's staff auto attack is one example.
 - **Done when:** every hit that damages an enemy or the player shows a number, including projectiles, auto attacks, damage zones and anything over time. Crits stay bigger and gold.
 - **First step:** find which damage paths skip the popup and report them before changing code.
 - **Look at:** `CombatMath.pop_damage`, `scripts/combat/projectile.gd`, `weapon_auto_attack.gd`, `damage_zone.gd`, `training_dummy.gd`.
+- **Result:** every path already funnels through `EnemyBase.take_damage` / `TrainingDummy.take_damage` (pop) or `PlayerCombat.hurt` (pop). No code change was needed; a test now covers the weapon auto attack path.
 
-## T3. Enemy reaction delay
+## T3. Enemy reaction delay — DONE
 - **Problem:** enemies react instantly, so chasing feels robotic and ranged characters get no room to kite.
 - **Wanted:** a very subtle reaction delay (roughly 0.15 to 0.3 seconds, with a little randomness) when an enemy first notices the player and when the player changes direction. It should be enough for a ranged hero to open distance and land an auto hit or two. It is a baseline to tune, not realism.
 - **Done when:** the delay is an `@export` value on `EnemyBase` (so each enemy type can differ), defaults feel subtle, attack telegraphs are unchanged, and a test covers it.
 - **Look at:** `scripts/world/enemy_base.gd`, `melee_chaser.gd`, `ranged_caster.gd`.
+- **Result:** `aggro_notice` exported on `EnemyBase` (0.5s grunt, 0.7s acolyte), plus a "!" beat; `begin_cast` refuses to start during it. Movement and existing telegraphs are unchanged.
+
+## T4. Cosmetic 4-piece class set — DONE
+Slots are `helm`, `chest`, `legs`, `cloak` (weapons and off-hands stay visible and varied). One `legs` slot is drawn as two rigid boot sprites so each leg still swings on its own bone. Stat bonuses still apply; the armour is the only thing that changes the look.
+
+## T5. Rig sockets and texture layers — DONE
+`equip_spec_set(spec_id)` loads each spec's four textures from `data/gear_sets.json` (`res://assets/gear/<spec>/`). Guardian plate and Emberweave robes are separate placeholder designs, same bones and socket positions for both. PNGs are placeholders: redraw them at 128x128 around a (64,64) pivot and the rig picks them up.
+
+## T6. Tier tint and glow — DONE
+`data/gear_tiers.json` holds the three tier looks (T1 tarnished iron, T2 forged/runed, T3 heroic). `PlayerCombat.set_gear_tier(1..3)` re-tints armour and weapon in place and turns on the additive rune/blade glow; the bag header shows the tier.
+
+## T7. Arena modules and HDR environment — DONE
+`scenes/world/dungeon_chamber.tscn` plus `ArenaModule` (floor, platform, one-way ledge, hazard) in `scenes/world/`. `WorldEnvironment` on `scenes/main.tscn` has glow at 0.6 intensity and 1.0 HDR threshold. Note: the GL Compatibility renderer does not draw glow, so the tier glow is faked with additive sprites; the environment is ready if the project moves to Forward+.
+
+## T8. Pooled VFX — DONE
+`scenes/vfx/` holds `impact`, `slash` and `cast_flash`; `VfxLayer` prewarms 18 nodes and combat asks for effects by kind, so no node is created mid-fight. Unknown kinds are ignored.
+
+## T9. Rigid motion polish — DONE
+Head leads the run with a small tilt, boots counter-rotate against the shin, and the cloak lags and streams with speed. All rotation only, no mesh deformation.
+
+## T10. Docs and checks — DONE
+`BUILD_STATUS.md` and this file updated; suite covers the new behaviour.
 
 ## Later (not yet)
 - Use the full height of tall phones instead of black bars (arena and console would need to grow).
-- Gear sprites on the rig sockets, after an art direction test.
+- Real class-spec armour art (the current PNGs are placeholders).

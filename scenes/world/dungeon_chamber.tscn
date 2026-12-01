@@ -1,0 +1,36 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/arena_module.gd" id="1_module"]
+
+[node name="DungeonChamber" type="Node2D"]
+
+[node name="Floor" type="Area2D" parent="."]
+position = Vector2(0, 300)
+script = ExtResource("1_module")
+kind = 0
+size = Vector2(1400, 24)
+
+[node name="PlatformWest" type="Area2D" parent="."]
+position = Vector2(-320, 120)
+script = ExtResource("1_module")
+kind = 1
+size = Vector2(220, 12)
+
+[node name="PlatformEast" type="Area2D" parent="."]
+position = Vector2(340, 40)
+script = ExtResource("1_module")
+kind = 1
+size = Vector2(200, 12)
+
+[node name="LedgeOneWay" type="Area2D" parent="."]
+position = Vector2(110, -110)
+script = ExtResource("1_module")
+kind = 2
+size = Vector2(260, 12)
+
+[node name="EmberHazard" type="Area2D" parent="."]
+position = Vector2(-560, 246)
+script = ExtResource("1_module")
+kind = 3
+size = Vector2(120, 24)
+hazard_dps = 6.0
