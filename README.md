@@ -4,8 +4,8 @@ A pocket-MMO side-scrolling ARPG for Android, built in Godot 4.3.
 Portrait 720x1280, left thumb moves, right thumb runs six active abilities on a
 `1x2x3` staircase.
 
-The architectural contract for every change lives in [CLAUDE.md](CLAUDE.md).
-Current build state: [BUILD_STATUS.md](BUILD_STATUS.md).
+AI workflow rules: [CLAUDE.md](CLAUDE.md). Game design: [docs/DESIGN.md](docs/DESIGN.md).
+Current build state: [BUILD_STATUS.md](BUILD_STATUS.md). Open work: [docs/TASKS.md](docs/TASKS.md).
 
 ## Run it
 
