@@ -5,6 +5,9 @@ DSTLV (Dreadspire: The Ley-Vaults) is a portrait 720x1280 side-scrolling ARPG fo
 ## Who you work with
 The creator is a designer, not a programmer. They cannot run the game until your change is pushed to GitHub and the new APK is built. A wasted build cycle costs them real time. Plain English only, short replies.
 
+## Scope rule
+Do only the task named. If you see other work worth doing, add it to `docs/TASKS.md` as a proposal and stop. Never invent tasks, features or slots, and never start a new task in the same push.
+
 ## What to do on every request
 1. **Acknowledge** in one or two sentences: what you understood they want.
 2. **Check the rules**: read this file, `BUILD_STATUS.md`, and the matching entry in `docs/TASKS.md` if the request names one (for example "do T2").
