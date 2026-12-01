@@ -25,6 +25,7 @@ const RESPAWN_TIME := 1.4
 var spec: SpecDefinition
 var stats: StatBlock
 var base_stats: StatBlock
+var gear: Dictionary = {}
 var weapon: WeaponAutoAttack
 var effect_parent: Node
 var auto_target: bool = true
@@ -81,6 +82,7 @@ func set_spec(spec_id: String) -> void:
 	cooldowns.clear()
 	for i in SLOT_COUNT:
 		cooldowns.append(0.0)
+	_refresh_stats()
 	hp = stats.max_hp
 	resource_value = float(spec.resource.get("start", 0.0))
 	_combat_timer = 0.0
@@ -383,6 +385,9 @@ func _deal(ability: Ability, target: Node2D, multiplier: float = 1.0) -> void:
 	var amount: float = float(hit["amount"]) * multiplier
 	var dealt: Variant = target.call("take_damage", amount, ability.school,
 		bool(hit["crit"]), self)
+	var heavy: bool = ability.id == "shield_slam" or ability.id == "fireball"
+	if heavy or bool(hit["crit"]):
+		CombatFeedback.impact(0.55 if heavy else 0.24, 0.22 if heavy else 0.16, heavy)
 	on_damage_dealt(float(dealt) if dealt != null else amount)
 
 
@@ -484,11 +489,54 @@ func _refresh_stats() -> void:
 	if _buff_active("combustion"):
 		stats.haste += 0.20
 		stats.crit_chance += 0.20
+	_apply_gear()
 	if _player != null:
 		_player.move_speed = stats.move_speed
 	if stats.max_hp > before_max:
 		hp += stats.max_hp - before_max
 	hp = minf(hp, stats.max_hp)
+
+
+## Equipped gear is additive on top of the spec base and any live buff.
+func _apply_gear() -> void:
+	if gear.is_empty():
+		return
+	stats.strength += float(gear.get("strength", 0.0))
+	stats.intellect += float(gear.get("intellect", 0.0))
+	stats.armor += float(gear.get("armor", 0.0))
+	stats.max_hp += float(gear.get("stamina", 0.0)) * 10.0
+	stats.haste = clampf(stats.haste + float(gear.get("haste", 0.0)), 0.0, 1.5)
+	stats.crit_chance = clampf(stats.crit_chance + float(gear.get("crit", 0.0)), 0.0, 0.9)
+	if weapon != null:
+		weapon.gear_dps_bonus = float(gear.get("weapon_dps", 0.0))
+
+
+# --- Equipment --------------------------------------------------------------
+
+## Called by Inventory whenever the equipped set changes.
+func set_gear(bonus: Dictionary) -> void:
+	gear = bonus.duplicate()
+	var before_max: float = max_hp()
+	_refresh_stats()
+	hp = minf(hp + maxf(0.0, max_hp() - before_max), max_hp())
+	health_changed.emit(hp, max_hp())
+
+
+func gear_bonus(key: String) -> float:
+	return float(gear.get(key, 0.0))
+
+
+## Weapon DPS as the player feels it: swing damage scaled by the primary stat,
+## crits and Haste. The bag sheet shows exactly this number.
+func weapon_dps() -> float:
+	if weapon == null or spec == null:
+		return 0.0
+	var low: float = weapon.damage_min
+	var high: float = weapon.damage_max
+	var swing: float = (low + high) * 0.5
+	var primary: float = stats.intellect if stats.intellect > stats.strength else stats.strength
+	var crit_bonus: float = 1.0 + stats.crit_chance * (CombatMath.CRIT_MULTIPLIER - 1.0)
+	return swing * (1.0 + primary / 100.0) * crit_bonus * weapon.effective_aps()
 
 
 # --- Frame loop -------------------------------------------------------------
@@ -558,6 +606,8 @@ func hurt(amount: float, school: String) -> void:
 	if _animator != null:
 		_animator.play_hurt()
 	_flash_player()
+	if damage > 0.5:
+		CombatFeedback.shake(0.42, 0.22)
 	if hp <= 0.0:
 		_die()
 
