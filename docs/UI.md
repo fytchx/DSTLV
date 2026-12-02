@@ -24,8 +24,10 @@ Litany, Altar (Boons), Crafts, Reliquary, and later others. Each opens a popup o
 
 ## Settings (test build)
 - Opened by the SETTINGS button at the right of the console row, or the O key.
-- One row for now: the performance overlay toggle.
+- One scrollable list built from `Settings.OPTIONS`; a new option is one line in `scripts/settings.gd` (label, type, range/choices, default). Values save to `user://settings.cfg`.
+- Sections: Controls (joystick radius, deadzone, size, opacity, jump button, haptics, mirrored layout), Interface (UI scale, damage number density), Performance (FPS cap, effects quality, particle cap), Developer (performance overlay).
 - The overlay sits top-right under the weapon readout and shows FPS, smoothed frame time in ms and draw calls. It is off by default and never blocks touches.
+- Mirrored layout moves the joystick to the right and the hotbar/jump button to the left.
 
 ## Character-anchored strip (over the hero)
 - Cast bars sit on the character, just below the waistline, not at the top of the screen. Small, semi-transparent, readable at hero size, never covering the feet.

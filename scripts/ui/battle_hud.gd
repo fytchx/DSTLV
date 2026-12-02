@@ -7,8 +7,11 @@ extends Control
 
 const CONSOLE_TOP := 832.0
 const JOYSTICK_RECT := Rect2(0, 940, 300, 336)
+const JOYSTICK_RECT_MIRRORED := Rect2(420, 940, 300, 336)
 const JUMP_RECT := Rect2(300, 1150, 96, 96)
+const JUMP_RECT_MIRRORED := Rect2(324, 1150, 96, 96)
 const HOTBAR_ORIGIN := Vector2(404, 940)
+const HOTBAR_ORIGIN_MIRRORED := Vector2(16, 940)
 const SPEC_BUTTON_RECT := Rect2(16, 840, 176, 64)
 const AUTO_BUTTON_RECT := Rect2(200, 840, 112, 64)
 const PASSIVES_BUTTON_RECT := Rect2(320, 840, 112, 64)
@@ -42,6 +45,9 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_console()
 	_build_vitals_labels()
+	apply_settings()
+	if not Settings.changed.is_connected(_on_setting_changed):
+		Settings.changed.connect(_on_setting_changed)
 	queue_redraw()
 
 
@@ -127,9 +133,8 @@ func _build_console() -> void:
 
 	settings = SettingsOverlay.new()
 	settings.name = "SettingsOverlay"
-	settings.position = Vector2(60, 300)
+	settings.position = Vector2(60, 120)
 	settings.z_index = 60
-	settings.perf_overlay_toggled.connect(_on_perf_overlay_toggled)
 	settings.visibility_changed.connect(_on_settings_visibility_changed)
 	add_child(settings)
 
@@ -257,18 +262,43 @@ func _on_settings_pressed() -> void:
 		if bag != null:
 			bag.set_open(false)
 			_bag_button.text = "BAG / STATS"
+		settings.refresh()
 		_settings_button.text = "CLOSE"
 	else:
 		_settings_button.text = "SETTINGS"
 
 
-func _on_perf_overlay_toggled(enabled: bool) -> void:
-	if perf_overlay != null:
-		perf_overlay.visible = enabled
-
-
 func _on_settings_visibility_changed() -> void:
 	_settings_button.text = "CLOSE" if settings.is_open() else "SETTINGS"
+
+
+## Push every saved setting that the HUD owns onto its controls.
+func apply_settings() -> void:
+	if perf_overlay != null:
+		perf_overlay.visible = bool(Settings.value("perf_overlay"))
+	_apply_control_layout()
+
+
+func _apply_control_layout() -> void:
+	if joystick == null or jump_button == null:
+		return
+	var mirrored: bool = bool(Settings.value("mirrored_layout"))
+	joystick.position = (JOYSTICK_RECT_MIRRORED if mirrored else JOYSTICK_RECT).position
+	jump_button.position = (JUMP_RECT_MIRRORED if mirrored else JUMP_RECT).position
+	if hotbar != null:
+		hotbar.position = HOTBAR_ORIGIN_MIRRORED if mirrored else HOTBAR_ORIGIN
+	jump_button.visible = bool(Settings.value("jump_button"))
+
+
+func _on_setting_changed(id: String, _value: Variant) -> void:
+	match id:
+		"perf_overlay":
+			if perf_overlay != null:
+				perf_overlay.visible = bool(Settings.value("perf_overlay"))
+		"jump_button", "mirrored_layout":
+			_apply_control_layout()
+		"ui_scale":
+			queue_redraw()
 
 
 func _reset_buttons() -> void:
