@@ -10,9 +10,8 @@ The creator is still choosing between "full height with overlaid controls" and "
 ## Joystick (left)
 - Floating: appears wherever the thumb lands, no fixed spot. Drag-follow: if the thumb passes the base edge, the base moves with it.
 - Adjustable movement deadzone (start 12%, exposed in settings).
-- Jump button is OFF by default. Jump is a firm upward push inside a narrow cone, so diagonal running does not hop. Easing the stick back below the threshold cuts the jump short (variable height). Downward cone drops through ledges.
-- Jump buffer and coyote time, about 0.1s each. Light haptic tick when crossing the jump or drop threshold. Track each thumb separately.
-- Optional jump button in settings for new players. Mirrored layout option.
+- **In the current build (after the T18 revert):** movement only. Jump is the JUMP button, Space, or a firm upward push of the stick; every jump is full height, with no cut, buffer or coyote time. The stick does not drop the hero through ledges yet.
+- **Planned for T18 (not in the build):** jump by upward push in a narrow cone so diagonal running does not hop, variable height by easing the stick back, downward cone to drop through ledges, jump buffer and coyote time about 0.1s each, a haptic tick at the threshold, a small default base radius, and adjustable radius, deadzone, opacity and size saved between sessions. Mirrored layout option too. Evaluated on the phone before it stays.
 - Combat-info panels that only display (no tapping) can sit under the joystick area.
 
 ## Hotbar (right)
@@ -24,12 +23,9 @@ Litany, Altar (Boons), Crafts, Reliquary, and later others. Each opens a popup o
 
 ## Settings (test build)
 - Opened by the SETTINGS button at the right of the console row, or the O key.
-- One scrollable list built from `Settings.OPTIONS`; a new option is one line in `scripts/settings.gd` (label, type, range/choices, default). Values save to `user://settings.cfg`.
-- Sections: Controls (joystick radius, deadzone, size, opacity, jump button, haptics, mirrored layout), Interface (UI scale, damage number density), Performance (FPS cap, effects quality, particle cap), Developer (performance overlay).
-- The overlay sits top-right under the weapon readout and shows FPS, smoothed frame time in ms, draw calls, and a third line `N fx / M nodes` (effects playing, total scene nodes). It is off by default and never blocks touches.
-- Effects quality: Low draws hit sparks only; Normal and High draw sparks, swing arcs and cast flashes. Particle cap (32/64/128) sets how many effect nodes the pool holds and how many may play at once, so the overlay's node count follows it.
-- The console redraws only when a value it draws changes, not every frame.
-- Mirrored layout moves the joystick to the right and the hotbar/jump button to the left.
+- One row for now: the performance overlay toggle.
+- The overlay sits top-right under the weapon readout and shows FPS, smoothed frame time in ms, draw calls, and `N fx / M nodes` (effects playing now and total scene nodes). It is off by default and never blocks touches.
+- The console redraws only when a value it draws changes (health, resource, cast bar, weapon line, buffs), not every frame.
 
 ## Character-anchored strip (over the hero)
 - Cast bars sit on the character, just below the waistline, not at the top of the screen. Small, semi-transparent, readable at hero size, never covering the feet.

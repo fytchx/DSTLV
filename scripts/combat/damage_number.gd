@@ -24,14 +24,8 @@ func _ready() -> void:
 	_label = Label.new()
 	_label.text = label_text if not label_text.is_empty() else str(amount)
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var ui_scale: float = 1.0
-	var tree: SceneTree = Engine.get_main_loop() as SceneTree
-	var settings: Node = tree.root.get_node_or_null("Settings") if tree != null else null
-	if settings != null:
-		var values: Dictionary = settings.get("values")
-		ui_scale = float(values.get("ui_scale", 1.0))
 	_label.add_theme_font_size_override("font_size",
-		int(round((UITokens.FONT_TITLE if crit else UITokens.FONT_BODY) * ui_scale)))
+		UITokens.FONT_TITLE if crit else UITokens.FONT_BODY)
 	_label.add_theme_color_override("font_color", tint)
 	_label.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.05, 0.95))
 	_label.add_theme_constant_override("outline_size", 6 if crit else 4)

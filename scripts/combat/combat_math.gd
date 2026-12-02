@@ -109,27 +109,9 @@ static func enemies_in_radius(from: Vector2, radius: float, facing: int = 0,
 	return hit
 
 
-static var _damage_spawn_count: int = 0
-
-
-## Low density shows every second number; normal and high show them all.
-static func _damage_numbers_allowed() -> bool:
-	var tree: SceneTree = Engine.get_main_loop() as SceneTree
-	var settings: Node = tree.root.get_node_or_null("Settings") if tree != null else null
-	if settings == null:
-		return true
-	var values: Dictionary = settings.get("values")
-	if str(values.get("damage_number_density", "normal")) != "low":
-		return true
-	_damage_spawn_count += 1
-	return _damage_spawn_count % 2 == 0
-
-
 static func pop_damage(parent: Node, world_position: Vector2, amount: float,
 		color: Color, crit: bool = false) -> void:
 	if parent == null or not is_instance_valid(parent):
-		return
-	if not _damage_numbers_allowed():
 		return
 	var number := DamageNumber.new()
 	number.amount = int(round(amount))

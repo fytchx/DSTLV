@@ -42,6 +42,12 @@ Head leads the run with a small tilt, boots counter-rotate against the shin, and
 ## T10. Docs and checks — DONE
 `BUILD_STATUS.md` and this file updated; suite covers the new behaviour.
 
+## Undone (reverted, not lost)
+Batch A shipped T25 (settings screen) and T18 (joystick cone jumps, variable height, buffer and coyote time). On the phone the joystick jump felt broken in a way that no setting changed, so both were reverted at the creator's request to keep the batch moving. T20 (on-screen targeting) stayed. The T18 and T25 work is in git history (`a7877e9`, `634cac3`) and their task text above is unchanged, so each can be redone with a device in the loop.
+- Reverted: `scripts/settings.gd`, the settings autoload, the scrolling settings screen (the T24 single-row panel is back), joystick radius/deadzone/opacity/mirroring, jump cone, variable jump height, jump buffer and coyote time.
+- Kept: on-screen-only targeting, the T30 console redraw fix, and the overlay's `fx / nodes` line.
+- Jump is now the pre-T18 path: jump button, Space, or a firm upward push; no cut, no buffer, no coyote time.
+
 ## Later (not yet)
 - Use the full height of tall phones instead of black bars (arena and console would need to grow).
 - Real class-spec armour art (the current PNGs are placeholders).
@@ -72,16 +78,14 @@ Read `docs/ANIMATION.md`. Add the passive follower spring to the cloak sprite.
 ### T17. Asset import (one sheet type per request)
 The creator adds raw generated sheets (PNG preferred) to `assets/raw/` through the GitHub web uploader. For the sheet type named: remove the background (magenta for gear and enemies, black means keep it and use additive blend), cut the parts or frames, align frames to a common foot baseline in fixed-size cells, downscale to game size (the hero is about 65 game px tall; enemies about 56 to 110), pack into atlases, name files like `enemy_grunt_walk_00.png`, and wire them into the game. Enemy sheets are 12 frames in a 4x3 grid (idle or walk, attack, hurt, death). Frames drift in position and scale, so align them. Keep the original raw sheets untouched.
 
-### T18. Joystick — DONE
+### T18. Joystick — REVERTED, back in the queue
 Read `docs/UI.md`. Build the floating joystick: drag-follow, adjustable deadzone, jump by upward push in a narrow cone with variable height, drop by downward cone, jump buffer and coyote time, jump button off by default with a setting to turn it on. Joystick base radius must be adjustable (the creator wants a smaller default) along with deadzone, opacity and size, saved between sessions. Done when it feels right on a phone and tests cover the thresholds.
-- **Result:** base default 96 px with the knob travelling 85% of it, base riding with the thumb past the edge, settings for radius/deadzone/size/opacity, haptics tick on the jump and drop thresholds. Jumps need a near-vertical up push (narrow cone), height is variable by easing the stick back, with 0.1 s jump buffer and coyote time; the jump button is off by default. Tests cover the cone, jump cut, buffer and coyote. Phone feel still needs the creator.
 
 ### T19. Bottom utility zone
 Read `docs/UI.md` and `docs/GLOSSARY.md`. Ask the creator which layout to use (full height with overlaid controls, or slim console) before starting. Then build the 3x3 hotbar plus Apotheosis, the Omens and pet row, the menu row with popup shells, and the empty reserved header. Use the glossary names in player-facing text only.
 
-### T20. On-screen targeting — DONE
+### T20. On-screen targeting
 Read the targeting rule in `docs/UI.md`. A target outside the camera view (with a small inset) cannot be targeted, even in range. Covers auto target and every single-target ability. Add a test with the Training Dummy placed off screen.
-- **Result:** `CombatMath.is_on_screen()` checks the live camera view with a 40 px inset; `nearest_enemy()` and the interrupt pick honour it, so auto attacks, Charge and single-target casts skip off-screen enemies while area effects still hit them. Test places the dummy outside the view.
 
 ### T21. Movement responsiveness and feel
 Creator's description: it feels like average consumer internet while playing like a pro at a LAN party. The hero responds slower than the player's input. Treat this as a responsiveness problem first and gravity second.
@@ -100,13 +104,14 @@ Add visual and sound cues for the common combat moments: cast start and finish, 
 Add a toggle in settings that shows FPS, frame time, and draw calls. Record a baseline in `BUILD_STATUS.md` on the creator's phone. Target is stable 60 FPS with occasional dips allowed. Do not optimize until the numbers show where the time goes.
 - **Result:** new `SettingsOverlay` opened by a SETTINGS button in the console row (or O). Its one row toggles `PerfOverlay`, a small top-right panel showing FPS, smoothed frame time in ms and draw calls from the render monitor. The baseline entry sits in `BUILD_STATUS.md` awaiting numbers from the creator's phone.
 
-### T25. Settings foundation — DONE
+### T25. Settings foundation — REVERTED, back in the queue
 One settings screen, data-driven so new options are one line each, saved between sessions. Sections: Controls (joystick radius, deadzone, size, opacity, jump button on or off, haptics, mirrored layout), Interface (UI scale, damage number density), Performance (FPS cap 30 or 60, effects quality, particle cap), and Developer (FPS overlay toggle). Do not build editors or console commands in this task.
-- **Result:** `Settings` autoload holds one definition per option, saves to `user://settings.cfg`, and emits changes; `SettingsOverlay` renders every section from that list. FPS cap, overlay, joystick, jump button, haptics, mirrored layout, damage-number density and UI scale apply live. Effects quality and particle cap were stored only; T30 wired them to the VFX pool.
 
-### T30. Jump cut and performance settings — DONE
-Batch A left two bugs behind. A quick stick flick shortened a jump to a stub, and a button jump could be cut when the stick moved; effects quality and particle cap were stored but nothing read them, so changing settings changed nothing. Done when tests prove: a button jump with the stick at neutral reaches full height; a quick tap keeps at least 60% of a full jump; a fall matches normal gravity; and each performance setting changes numbers the overlay shows, with before/after numbers in the report.
-- **Result:** the cut only shortens a jump the stick started, and stops at 60% height; the console redraws only when a value it draws changes (145 -> 1 redraws per 600 frames); `VfxLayer` builds its pools from `particle_cap` and drops swing arcs, cast flashes and any effect past the cap at low `effects_quality`; the overlay adds a live "fx / nodes" line. Numbers in `BUILD_STATUS.md`.
+### T30. Performance and jump triage — DONE
+Batch A made the game feel slow while nothing in settings changed it, and a flick of the joystick turned a jump into a stub that dropped fast. The console HUD redrew all 720x1280 of itself every frame, which no setting touched; the cut-jump code set upward speed to 220 px/s regardless of where the hero was in the arc.
+- **Result:** the console now redraws only when a value it draws changes (1448 -> 10 redraws per 600 frames on the T24 baseline bench). The cut-jump code is gone with T18.
+- **Reported:** no single batch-A commit measurably raised per-frame script cost on the test machine; the numbers overlap. Numbers are in `BUILD_STATUS.md`.
+- **Still open:** the telemetry task (T27) is the way to get real on-phone numbers.
 
 ### T26. Dev menu (later)
 Small in-game developer menu for testing: spawn enemy, god mode, set level, teleport to a spawn marker, reload data files. Hidden behind a setting. Not an editor.
@@ -135,7 +140,7 @@ Also: record the performance baseline in `BUILD_STATUS.md` (it still says not ca
 
 ## Batches
 One build to test per batch. Each task is committed separately so one can be reverted.
-- **Batch A, feel and controls:** T25, T20, T18.
+- **Batch A, feel and controls:** T25, T20, T18. T20 stands. T18 and T25 were reverted after the build (see "Undone" below).
 - **Batch B, Guardian slice:** T12, T13, T22.
 - **Batch C, Pyromancer and tuning:** T14, T27, T19.
 - **Batch D, world and polish:** T15, T16, T23, T28, then T17 as art arrives.

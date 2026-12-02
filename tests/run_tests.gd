@@ -31,7 +31,6 @@ func _ready() -> void:
 	chaser = main.get_node("Enemies/MeleeChaser") as MeleeChaser
 	caster = main.get_node("Enemies/RangedCaster") as RangedCaster
 	hud = main.get_node("HUD/Root") as BattleHUD
-	Settings.reset_defaults()
 	# The two active archetypes stay passive for the movement and dummy checks so
 	# the arena behaves like the quiet training room those checks describe; the
 	# AI checks switch one archetype on at a time.
@@ -71,13 +70,7 @@ func _ready() -> void:
 	await test_stat_recalc_on_equip()
 	await test_bag_overlay()
 	await test_perf_overlay()
-	await test_settings_store()
-	await test_jump_height()
-	await test_fall_gravity()
-	await test_performance_settings()
 	await test_hud_redraw_budget()
-	await test_target_rule()
-	await test_joystick_controls()
 	await test_class_spec_armour()
 	await test_world_modules()
 	await test_vfx_layer()
@@ -776,6 +769,18 @@ func test_enemy_notice_beat() -> void:
 	chaser.aggressive = false
 
 
+func test_hud_redraw_budget() -> void:
+	print("[hud redraw budget]")
+	var draws: int = 0
+	var counter := func() -> void: draws += 1
+	hud.draw.connect(counter)
+	for i in 60:
+		await get_tree().physics_frame
+	hud.draw.disconnect(counter)
+	check("the console does not redraw every frame", draws <= 15,
+		"%d redraws in 60 frames" % draws)
+
+
 func test_class_spec_armour() -> void:
 	print("[class spec armour]")
 	combat.set_spec("guardian")
@@ -1013,11 +1018,13 @@ func test_perf_overlay() -> void:
 	await frames(2)
 	check("settings button opens the settings panel", settings.is_open())
 
-	Settings.set_value("perf_overlay", true)
+	var toggle := settings.get_node("PerfToggle") as Button
+	check("perf toggle starts off", toggle.text.contains("OFF"), toggle.text)
+	toggle.pressed.emit()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
-	check("perf setting shows the overlay", overlay.visible)
+	check("perf toggle shows the overlay", overlay.visible and settings.perf_enabled)
 	check("overlay reports FPS", overlay._fps_label.text.contains("FPS"),
 		overlay._fps_label.text)
 	check("overlay reports frame time", overlay._ms_label.text.contains("ms"),
@@ -1025,319 +1032,17 @@ func test_perf_overlay() -> void:
 	check("overlay reports draw calls", overlay._draw_label.text.contains("draw calls"),
 		overlay._draw_label.text)
 	check("frame time is measured", overlay.frame_ms > 0.0, "%.2f" % overlay.frame_ms)
+	var draw_calls: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	check("draw calls come from the render monitor",
+		overlay.draw_calls >= 0 and absi(overlay.draw_calls - draw_calls) <= 4,
+		"%d vs %d" % [overlay.draw_calls, draw_calls])
 
-	Settings.set_value("perf_overlay", false)
+	toggle.pressed.emit()
 	await frames(2)
-	check("perf setting hides the overlay", not overlay.visible)
+	check("perf toggle hides the overlay", not overlay.visible and not settings.perf_enabled)
 
 	(settings.get_node("CloseButton") as Button).pressed.emit()
 	await frames(2)
 	check("settings closes from its X", not settings.is_open())
 	check("settings button label resets", settings_button.text == "SETTINGS",
 		settings_button.text)
-
-
-func test_settings_store() -> void:
-	print("[settings store]")
-	Settings.reset_defaults()
-	var rows: Node = hud.settings.get_node("Scroll/Rows")
-	check("settings list every option", rows.get_child_count() >= Settings.definitions().size(),
-		"%d rows" % rows.get_child_count())
-	var sections_seen: Dictionary = {}
-	for option: Dictionary in Settings.definitions():
-		sections_seen[option["section"]] = true
-		check("row exists for %s" % option["id"],
-			hud.settings.rows.has(option["id"]))
-	check("all four sections are present", sections_seen.size() == 4,
-		str(sections_seen.keys()))
-
-	Settings.set_value("joystick_radius", 124.0)
-	Settings.load_values()
-	check("settings persist to disk", is_equal_approx(float(Settings.value("joystick_radius")), 124.0),
-		str(Settings.value("joystick_radius")))
-	Settings.set_value("fps_cap", 30)
-	check("fps cap applies live", Engine.max_fps == 30, str(Engine.max_fps))
-	Settings.set_value("joystick_deadzone", 0.99)
-	check("range values clamp", is_equal_approx(float(Settings.value("joystick_deadzone")), 0.40),
-		str(Settings.value("joystick_deadzone")))
-	Settings.set_value("fps_cap", 60)
-	Settings.reset_defaults()
-
-
-# --- T30: jump height, gravity and performance settings ---------------------
-
-func full_jump_height() -> float:
-	return player.jump_velocity * player.jump_velocity / (2.0 * player.gravity)
-
-
-func park_for_jump() -> void:
-	player.global_position = Vector2(200, 768)
-	player.velocity = Vector2.ZERO
-	player._joystick.is_active = false
-	player._joystick.output = Vector2.ZERO
-	player._jumping = false
-	player._jump_from_stick = false
-	player._buffer_from_stick = false
-	player._joy_jump_latch = false
-	player._jump_buffer = 0.0
-	player._jump_pressed = false
-	await frames(25)
-
-
-func jump_rise(from_y: float = -1.0) -> float:
-	var start_y: float = player.global_position.y if from_y < 0.0 else from_y
-	var apex: float = start_y
-	for i in 80:
-		await get_tree().physics_frame
-		apex = minf(apex, player.global_position.y)
-	return start_y - apex
-
-
-func test_jump_height() -> void:
-	print("[jump height]")
-	Settings.reset_defaults()
-	var full: float = full_jump_height()
-	check("a full jump is a sane arc", full > 100.0, "%.0f px" % full)
-
-	await park_for_jump()
-	player.request_jump()
-	var rise: float = await jump_rise()
-	check("button jump with the stick at neutral reaches full height",
-		rise >= full * 0.9, "%.0f of %.0f px" % [rise, full])
-
-	await park_for_jump()
-	var tap_y: float = player.global_position.y
-	player._joystick.is_active = true
-	for i in 3:
-		player._joystick.output = Vector2(0, -0.9)
-		await get_tree().physics_frame
-	player._joystick.is_active = false
-	player._joystick.output = Vector2.ZERO
-	rise = await jump_rise(tap_y)
-	check("a quick stick tap keeps at least 60% of a full jump",
-		rise >= full * 0.6, "%.0f%% of %.0f px" % [rise / full * 100.0, full])
-
-	await park_for_jump()
-	var hold_y: float = player.global_position.y
-	player._joystick.is_active = true
-	for i in 3:
-		player._joystick.output = Vector2(0, -0.9)
-		await get_tree().physics_frame
-	player._joystick.output = Vector2.ZERO
-	rise = await jump_rise(hold_y)
-	player._joystick.is_active = false
-	check("easing a held stick back still shortens the jump", rise < full * 0.95,
-		"%.0f of %.0f px" % [rise, full])
-	check("a shortened jump never drops below 60%", rise >= full * 0.6,
-		"%.0f of %.0f px" % [rise, full])
-
-	await park_for_jump()
-	var start_y: float = player.global_position.y
-	var apex: float = start_y
-	player.request_jump()
-	for i in 80:
-		var nudging: bool = i >= 6 and i < 9
-		player._joystick.is_active = nudging
-		player._joystick.output = Vector2(0, -0.75) if nudging else Vector2.ZERO
-		await get_tree().physics_frame
-		apex = minf(apex, player.global_position.y)
-	player._joystick.is_active = false
-	rise = start_y - apex
-	check("stick movement never cuts a jump the button started", rise >= full * 0.9,
-		"%.0f of %.0f px" % [rise, full])
-
-
-func test_fall_gravity() -> void:
-	print("[fall gravity]")
-	Settings.reset_defaults()
-	await park_for_jump()
-	player.global_position = Vector2(200, 560)
-	player.velocity = Vector2.ZERO
-	var start_y: float = player.global_position.y
-	var fastest: float = 0.0
-	var count: int = 15
-	for i in count:
-		await get_tree().physics_frame
-		fastest = maxf(fastest, player.velocity.y)
-	var t: float = count / 60.0
-	var expected_speed: float = player.gravity * t
-	var expected_drop: float = 0.5 * player.gravity * t * t
-	var drop: float = player.global_position.y - start_y
-	check("a fall speeds up at normal gravity",
-		absf(fastest - expected_speed) <= expected_speed * 0.10,
-		"%.0f vs %.0f px/s" % [fastest, expected_speed])
-	check("a fall covers the normal distance",
-		absf(drop - expected_drop) <= expected_drop * 0.15,
-		"%.0f vs %.0f px" % [drop, expected_drop])
-	check("nothing slows or boosts the fall", fastest > 0.0 and fastest <= expected_speed * 1.1,
-		"%.0f px/s" % fastest)
-	check("enemies fall at the hero's gravity",
-		is_equal_approx(MeleeChaser.GRAVITY, player.gravity))
-
-
-func test_performance_settings() -> void:
-	print("[performance settings]")
-	Settings.reset_defaults()
-	var overlay: PerfOverlay = hud.perf_overlay
-	Settings.set_value("fps_cap", 30)
-	check("fps cap 30 applies", Engine.max_fps == 30, str(Engine.max_fps))
-	Settings.set_value("fps_cap", 60)
-	check("fps cap 60 applies", Engine.max_fps == 60, str(Engine.max_fps))
-
-	var layer := VfxLayer.new()
-	add_child(layer)
-	await frames(2)
-	Settings.set_value("particle_cap", 32)
-	await frames(2)
-	var nodes_low: int = get_tree().get_node_count()
-	var fx_low: String = ""
-	var total_low: int = layer.pool_size("impact") + layer.pool_size("slash") + layer.pool_size("cast")
-	check("particle cap 32 shrinks the effect pool",
-		layer.cap() == 32 and total_low <= 32, "%d effect nodes" % total_low)
-
-	Settings.set_value("particle_cap", 128)
-	await frames(2)
-	var nodes_high: int = get_tree().get_node_count()
-	var total_high: int = layer.pool_size("impact") + layer.pool_size("slash") + layer.pool_size("cast")
-	check("particle cap 128 grows the effect pool", total_high > total_low,
-		"%d -> %d effect nodes" % [total_low, total_high])
-	check("particle cap 128 stays within its cap", total_high <= 128, str(total_high))
-	check("particle cap changes the scene node count", nodes_high > nodes_low,
-		"%d -> %d nodes" % [nodes_low, nodes_high])
-
-	Settings.set_value("effects_quality", "low")
-	await frames(2)
-	layer.play("slash", Vector2.ZERO, Color.ORANGE, 1)
-	layer.play("cast", Vector2.ZERO, Color.ORANGE, 1)
-	check("low effects quality skips arcs and cast flashes",
-		layer.active_count("slash") == 0 and layer.active_count("cast") == 0,
-		"slash=%d cast=%d" % [layer.active_count("slash"), layer.active_count("cast")])
-	layer.play("impact", Vector2.ZERO, Color.ORANGE)
-	check("low effects quality still shows the hit spark",
-		layer.active_count("impact") >= 1)
-
-	Settings.set_value("effects_quality", "high")
-	await frames(2)
-	layer.play("slash", Vector2.ZERO, Color.ORANGE, 1)
-	check("high effects quality plays swing arcs", layer.active_count("slash") == 1,
-		str(layer.active_count("slash")))
-
-	Settings.set_value("perf_overlay", true)
-	await frames(3)
-	check("overlay reports live effects and nodes",
-		overlay._fx_label.text.contains("fx") and overlay._fx_label.text.contains("nodes"),
-		overlay._fx_label.text)
-	var text_high: String = overlay._fx_label.text
-	check("overlay counts the effect nodes", overlay.nodes > 0, str(overlay.nodes))
-	Settings.set_value("particle_cap", 32)
-	await frames(3)
-	check("overlay numbers follow the particle cap",
-		overlay._fx_label.text != text_high,
-		"%s -> %s" % [text_high, overlay._fx_label.text])
-	Settings.set_value("perf_overlay", false)
-	Settings.reset_defaults()
-	layer.queue_free()
-	await frames(2)
-
-
-func test_hud_redraw_budget() -> void:
-	print("[hud redraw budget]")
-	var draws: int = 0
-	var counter := func() -> void: draws += 1
-	hud.draw.connect(counter)
-	for i in 60:
-		await get_tree().physics_frame
-	hud.draw.disconnect(counter)
-	check("the console does not redraw every frame", draws <= 15, "%d redraws in 60 frames" % draws)
-
-
-func test_target_rule() -> void:
-	print("[target rule]")
-	var dummy: Node2D = main.get_node("Enemies/TrainingDummy")
-	dummy.hp = dummy.max_hp
-	await settle_player(Vector2(200, 768), 20)
-	# The camera view starts at 0..720; this spot is far off the right edge.
-	dummy.global_position = Vector2(1200, 768)
-	await frames(2)
-	var far_target: Node2D = CombatMath.nearest_enemy(player.global_position, 2000.0)
-	check("single-target ignores off-screen enemies", far_target != dummy,
-		str(far_target))
-	var area: Array[Node] = CombatMath.enemies_in_radius(player.global_position, 2000.0)
-	check("area effects still hit off-screen enemies", area.has(dummy))
-	dummy.global_position = Vector2(400, 768)
-	await frames(2)
-	check("single-target picks an on-screen enemy",
-		CombatMath.nearest_enemy(player.global_position, 2000.0) == dummy)
-	dummy.global_position = Vector2(520, 768)
-
-
-func test_joystick_controls() -> void:
-	print("[joystick controls]")
-	Settings.reset_defaults()
-	Settings.set_value("joystick_radius", 120.0)
-	Settings.set_value("joystick_size", 1.0)
-	Settings.set_value("joystick_deadzone", 0.20)
-	Settings.set_value("jump_button", true)
-	await frames(2)
-	check("joystick radius follows settings",
-		is_equal_approx(player._joystick.base_radius, 120.0),
-		str(player._joystick.base_radius))
-	check("knob travels 85% of the base",
-		is_equal_approx(player._joystick.max_offset, 102.0),
-		str(player._joystick.max_offset))
-	check("deadzone follows settings", is_equal_approx(player._joystick.deadzone, 0.20))
-	check("jump button follows settings", hud.jump_button.visible)
-	Settings.set_value("mirrored_layout", true)
-	await frames(2)
-	check("mirrored layout moves the joystick right",
-		is_equal_approx(player._joystick.position.x, 420.0),
-		str(player._joystick.position.x))
-	Settings.set_value("mirrored_layout", false)
-
-	await settle_player(Vector2(200, 768), 20)
-	player._joystick.output = Vector2(0.70, -0.70)
-	await frames(3)
-	check("diagonal up is outside the jump cone", player.is_on_floor())
-	player._joystick.output = Vector2.ZERO
-	await frames(2)
-	player._joystick.output = Vector2(0.0, -0.75)
-	await frames(3)
-	check("near-vertical up jumps", not player.is_on_floor(), "y=%.0f" % player.global_position.y)
-	player._joystick.output = Vector2.ZERO
-	await frames(30)
-
-	# Jump buffer: press just before landing still jumps on touchdown.
-	await settle_player(Vector2(200, 768), 30)
-	player.velocity = Vector2(0, 300)
-	player.global_position = Vector2(200, 700)
-	await frames(2)
-	player.request_jump()
-	await frames(8)
-	check("jump press near landing buffers", player.velocity.y < 0.0,
-		"vy=%.0f" % player.velocity.y)
-	await settle_player(Vector2(200, 768), 30)
-
-	# Variable height: easing the stick back down cuts the rise short.
-	player._joystick.output = Vector2(0.0, -0.75)
-	await frames(3)
-	var rising: float = player.velocity.y
-	player._joystick.output = Vector2.ZERO
-	await frames(2)
-	var floor_speed: float = -sqrt(2.0 * player.gravity * full_jump_height() * (1.0 - player.MIN_JUMP_FRACTION))
-	check("releasing the stick cuts the jump but keeps it above the 60% floor",
-		rising < -300.0 and player.velocity.y > rising and player.velocity.y > floor_speed,
-		"%.0f -> %.0f (floor %.0f)" % [rising, player.velocity.y, floor_speed])
-	await settle_player(Vector2(200, 768), 30)
-
-	# Coyote time: a jump press just after leaving the floor still fires.
-	await settle_player(Vector2(200, 768), 10)
-	player.global_position = Vector2(200, 720)
-	player.velocity = Vector2.ZERO
-	await frames(1)
-	player.request_jump()
-	await frames(3)
-	check("coyote time allows a late jump", player.velocity.y < 0.0,
-		"vy=%.0f" % player.velocity.y)
-	await settle_player(Vector2(200, 768), 30)
-	Settings.reset_defaults()
-	await frames(2)

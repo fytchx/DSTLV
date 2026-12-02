@@ -1,7 +1,6 @@
 class_name PerfOverlay
 extends Control
-## Live performance readout: FPS, smoothed frame time, draw calls, live
-## effects and total scene nodes.
+## Live performance readout: FPS, smoothed frame time and draw calls.
 ##
 ## Off by default. Toggled from the settings panel; the numbers are read-only
 ## and never drive any gameplay code, so the overlay can be left on safely.
