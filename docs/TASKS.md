@@ -53,7 +53,7 @@ Batch A shipped T25 (settings screen) and T18 (joystick cone jumps, variable hei
 - Real class-spec armour art (the current PNGs are placeholders).
 
 ## Test build queue
-Order: T31 first, then Batch B. Full list: T11, T24, T21, T25, T20, T18, T12, T13, T22, T14, T27, T19, T23, T15, T16, T17, T28. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request, or one batch (below).
+Order now: T25 and T32 together (new batch A2), then T31, then upload gear and weapon sheets for T17, then T33, then the rest of Batch B (T13, T22). Older order follows. Full list: T11, T24, T21, T25, T20, T18, T12, T13, T22, T14, T27, T19, T23, T15, T16, T17, T28. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request, or one batch (below).
 Read the named docs first. Do only the task named.
 
 ### T11. Arena — DONE

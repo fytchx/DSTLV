@@ -7,12 +7,15 @@
 
 The creator is still choosing between "full height with overlaid controls" and "slim console". The layout task must ask which before starting.
 
-## Joystick (left)
-- Floating: appears wherever the thumb lands, no fixed spot. Drag-follow: if the thumb passes the base edge, the base moves with it.
-- Adjustable movement deadzone (start 12%, exposed in settings).
-- **In the current build (after the T18 revert):** movement only. Jump is the JUMP button, Space, or a firm upward push of the stick; every jump is full height, with no cut, buffer or coyote time. The stick does not drop the hero through ledges yet.
-- **Planned for T18 (not in the build):** jump by upward push in a narrow cone so diagonal running does not hop, variable height by easing the stick back, downward cone to drop through ledges, jump buffer and coyote time about 0.1s each, a haptic tick at the threshold, a small default base radius, and adjustable radius, deadzone, opacity and size saved between sessions. Mirrored layout option too. Evaluated on the phone before it stays.
-- Combat-info panels that only display (no tapping) can sit under the joystick area.
+## Movement pad (left), replaces the joystick
+The analog joystick is retired: reaching top speed needs a long pull, and holding top speed while jumping is hard. Use an 8-direction digital pad.
+- Fixed pad on the left. Nine large regions in a 3x3 layout (left, right, up, down, four diagonals, small center). The thumb may slide between regions without lifting. Size, opacity and position are settings.
+- Digital movement: any left or right region runs at full speed immediately, with near-instant start and stop. Run speed is a setting. Start at 288 px/s (4.5 tiles per second) and test 224 to 384. Common 2D platformers sit around 4 to 6 tiles per second. This is a starting range, not a rule.
+- Any up region jumps on press. Holding up keeps full height. Releasing early cuts the jump but never below 60% of full height. The up-left and up-right regions run and jump in one thumb position.
+- The down region drops through a ledge.
+- Jump buffer and coyote time, about 0.1s each. A separate jump button is optional and feeds the same jump-held input, so it can never cut a jump.
+- Light haptic tick when the thumb changes region (setting).
+- Combat-info panels that only display can sit under the pad area.
 
 ## Hotbar (right)
 - 3x3 grid plus one larger Apotheosis button set slightly apart. The most used abilities go near the thumb's resting corner.
