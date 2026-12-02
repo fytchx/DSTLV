@@ -94,5 +94,6 @@ Read the strip section in `docs/UI.md`. Move the cast bar onto the character, be
 ### T23. Cue pass
 Add visual and sound cues for the common combat moments: cast start and finish, interrupt, hit and crit, low health, stun and chill apply. Use CC0 sounds only, one at a time, and note the source file license in `docs/ASSETS.md`.
 
-### T24. Performance overlay
+### T24. Performance overlay — DONE
 Add a toggle in settings that shows FPS, frame time, and draw calls. Record a baseline in `BUILD_STATUS.md` on the creator's phone. Target is stable 60 FPS with occasional dips allowed. Do not optimize until the numbers show where the time goes.
+- **Result:** new `SettingsOverlay` opened by a SETTINGS button in the console row (or O). Its one row toggles `PerfOverlay`, a small top-right panel showing FPS, smoothed frame time in ms and draw calls from the render monitor. The baseline entry sits in `BUILD_STATUS.md` awaiting numbers from the creator's phone.

@@ -9,10 +9,11 @@ const CONSOLE_TOP := 832.0
 const JOYSTICK_RECT := Rect2(0, 940, 300, 336)
 const JUMP_RECT := Rect2(300, 1150, 96, 96)
 const HOTBAR_ORIGIN := Vector2(404, 940)
-const SPEC_BUTTON_RECT := Rect2(16, 840, 224, 64)
-const AUTO_BUTTON_RECT := Rect2(248, 840, 120, 64)
-const PASSIVES_BUTTON_RECT := Rect2(376, 840, 120, 64)
-const BAG_BUTTON_RECT := Rect2(504, 840, 200, 64)
+const SPEC_BUTTON_RECT := Rect2(16, 840, 176, 64)
+const AUTO_BUTTON_RECT := Rect2(200, 840, 112, 64)
+const PASSIVES_BUTTON_RECT := Rect2(320, 840, 112, 64)
+const BAG_BUTTON_RECT := Rect2(440, 840, 140, 64)
+const SETTINGS_BUTTON_RECT := Rect2(588, 840, 116, 64)
 const TOAST_RECT := Rect2(120, 556, 480, 44)
 const PASSIVES_PANEL_RECT := Rect2(60, 250, 600, 500)
 const BAG_PANEL_POS := Vector2(12, 500)
@@ -23,11 +24,14 @@ var hotbar: StaircaseHotbar
 var joystick: FloatingJoystick
 var jump_button: Button
 var bag: BagOverlay
+var settings: SettingsOverlay
+var perf_overlay: PerfOverlay
 
 var _spec_button: Button
 var _auto_button: Button
 var _passives_button: Button
 var _bag_button: Button
+var _settings_button: Button
 var _passives_label: Label
 var _passives_panel: Panel
 var _toast: Label
@@ -88,6 +92,10 @@ func _build_console() -> void:
 	_bag_button.name = "BagButton"
 	_bag_button.pressed.connect(_on_bag_pressed)
 
+	_settings_button = _make_button("SETTINGS", SETTINGS_BUTTON_RECT, 13)
+	_settings_button.name = "SettingsButton"
+	_settings_button.pressed.connect(_on_settings_pressed)
+
 	_toast = _make_label("", TOAST_RECT, UITokens.FONT_BODY, UITokens.ACCENT)
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.modulate.a = 0.0
@@ -111,6 +119,19 @@ func _build_console() -> void:
 	bag.position = BAG_PANEL_POS
 	bag.z_index = 50
 	add_child(bag)
+
+	perf_overlay = PerfOverlay.new()
+	perf_overlay.name = "PerfOverlay"
+	perf_overlay.z_index = 55
+	add_child(perf_overlay)
+
+	settings = SettingsOverlay.new()
+	settings.name = "SettingsOverlay"
+	settings.position = Vector2(60, 300)
+	settings.z_index = 60
+	settings.perf_overlay_toggled.connect(_on_perf_overlay_toggled)
+	settings.visibility_changed.connect(_on_settings_visibility_changed)
+	add_child(settings)
 
 
 func _build_vitals_labels() -> void:
@@ -169,6 +190,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_passives_pressed()
 	elif key == KEY_B:
 		_on_bag_pressed()
+	elif key == KEY_O:
+		_on_settings_pressed()
+	elif key == KEY_ESCAPE and settings != null and settings.is_open():
+		settings.set_open(false)
 	elif key == KEY_ESCAPE and bag != null and bag.is_open():
 		_on_bag_pressed()
 
@@ -201,8 +226,12 @@ func _on_auto_target_pressed() -> void:
 
 func _on_passives_pressed() -> void:
 	_passives_panel.visible = not _passives_panel.visible
-	if _passives_panel.visible and bag != null:
-		bag.set_open(false)
+	if _passives_panel.visible:
+		if bag != null:
+			bag.set_open(false)
+			_bag_button.text = "BAG / STATS"
+		if settings != null:
+			settings.set_open(false)
 	_refresh_passives()
 
 
@@ -212,9 +241,34 @@ func _on_bag_pressed() -> void:
 	bag.toggle()
 	if bag.is_open():
 		_passives_panel.visible = false
+		if settings != null:
+			settings.set_open(false)
 		_bag_button.text = "CLOSE BAG"
 	else:
 		_bag_button.text = "BAG / STATS"
+
+
+func _on_settings_pressed() -> void:
+	if settings == null:
+		return
+	settings.toggle()
+	if settings.is_open():
+		_passives_panel.visible = false
+		if bag != null:
+			bag.set_open(false)
+			_bag_button.text = "BAG / STATS"
+		_settings_button.text = "CLOSE"
+	else:
+		_settings_button.text = "SETTINGS"
+
+
+func _on_perf_overlay_toggled(enabled: bool) -> void:
+	if perf_overlay != null:
+		perf_overlay.visible = enabled
+
+
+func _on_settings_visibility_changed() -> void:
+	_settings_button.text = "CLOSE" if settings.is_open() else "SETTINGS"
 
 
 func _reset_buttons() -> void:

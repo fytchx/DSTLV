@@ -69,6 +69,7 @@ func _ready() -> void:
 	await test_loot_pickup()
 	await test_stat_recalc_on_equip()
 	await test_bag_overlay()
+	await test_perf_overlay()
 	await test_class_spec_armour()
 	await test_world_modules()
 	await test_vfx_layer()
@@ -990,3 +991,45 @@ func test_spawn_markers_and_cap() -> void:
 	for fake: Node2D in fakes:
 		fake.queue_free()
 	await frames(2)
+
+
+func test_perf_overlay() -> void:
+	print("[perf overlay]")
+	var settings := hud.settings
+	var overlay := hud.perf_overlay
+	check("settings panel and perf overlay exist", settings != null and overlay != null)
+	check("perf overlay starts hidden", not overlay.visible)
+
+	var settings_button := hud.get_node("SettingsButton") as Button
+	settings_button.pressed.emit()
+	await frames(2)
+	check("settings button opens the settings panel", settings.is_open())
+
+	var toggle := settings.get_node("PerfToggle") as Button
+	check("perf toggle starts off", toggle.text.contains("OFF"), toggle.text)
+	toggle.pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check("perf toggle shows the overlay", overlay.visible and settings.perf_enabled)
+	check("overlay reports FPS", overlay._fps_label.text.contains("FPS"),
+		overlay._fps_label.text)
+	check("overlay reports frame time", overlay._ms_label.text.contains("ms"),
+		overlay._ms_label.text)
+	check("overlay reports draw calls", overlay._draw_label.text.contains("draw calls"),
+		overlay._draw_label.text)
+	check("frame time is measured", overlay.frame_ms > 0.0, "%.2f" % overlay.frame_ms)
+	var draw_calls: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	check("draw calls come from the render monitor",
+		overlay.draw_calls >= 0 and absi(overlay.draw_calls - draw_calls) <= 4,
+		"%d vs %d" % [overlay.draw_calls, draw_calls])
+
+	toggle.pressed.emit()
+	await frames(2)
+	check("perf toggle hides the overlay", not overlay.visible and not settings.perf_enabled)
+
+	(settings.get_node("CloseButton") as Button).pressed.emit()
+	await frames(2)
+	check("settings closes from its X", not settings.is_open())
+	check("settings button label resets", settings_button.text == "SETTINGS",
+		settings_button.text)

@@ -22,6 +22,11 @@ The creator is still choosing between "full height with overlaid controls" and "
 ## Menu row (bottom)
 Litany, Altar (Boons), Crafts, Reliquary, and later others. Each opens a popup over the main screen, in the middle band, leaving the bottom row tappable. In the test build, popups pause combat (tunable).
 
+## Settings (test build)
+- Opened by the SETTINGS button at the right of the console row, or the O key.
+- One row for now: the performance overlay toggle.
+- The overlay sits top-right under the weapon readout and shows FPS, smoothed frame time in ms and draw calls. It is off by default and never blocks touches.
+
 ## Character-anchored strip (over the hero)
 - Cast bars sit on the character, just below the waistline, not at the top of the screen. Small, semi-transparent, readable at hero size, never covering the feet.
 - Omens pips, Heating Up style ramp meters, and any other class ramp-up show in the same strip, under the cast bar. The test kit has none yet, but build the strip so a spec can add pips or a meter.
