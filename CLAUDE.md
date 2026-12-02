@@ -8,6 +8,9 @@ The creator is a designer, not a programmer. They cannot run the game until your
 ## Scope rule
 Do only the task named. If you see other work worth doing, add it to `docs/TASKS.md` as a proposal and stop. Never invent tasks, features or slots, and never start a new task in the same push.
 
+## Long-term vision docs
+`docs/DESIGN_BIBLE.md` (if present) and `docs/DESIGN.md` describe the long-term game. They are not task lists. Never implement from them unless a task names a section. The test build scope is only what `docs/CLASSES.md` and `docs/TASKS.md` say.
+
 ## Batches
 When asked for a batch (see Batches in `docs/TASKS.md`), do its tasks in the listed order. Commit each task separately with its T number, run the full tests after each one and fix failures before moving on, then push once at the end. Send one final message covering all tasks: what changed, a short test checklist per task, and the APK location. If a task is blocked, stop there, push what is finished, and say so. The scope rule still applies inside a batch: no extra tasks.
 
