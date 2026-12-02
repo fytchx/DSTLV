@@ -19,6 +19,19 @@ var STAFF_POLYGON := PackedVector2Array([
 	Vector2(3, -46), Vector2(-3, -46), Vector2(-8, -34), Vector2(-3, -26),
 ])
 
+## Shared motion templates. Abilities name one in data/specs.json and only pick
+## its speed and colour; nothing here is per-spell animation. "impact" is the
+## fraction of the duration where the strike lands, so a slam can land late and
+## a quick slash early with the same code.
+const TEMPLATES: Dictionary = {
+	"slash_quick": {"duration": 0.26, "impact": 0.45, "from": 1.05, "peak": -2.05, "follow": 0.90},
+	"slash_wide": {"duration": 0.34, "impact": 0.50, "from": 1.45, "peak": -2.55, "follow": 1.20},
+	"slam_overhead": {"duration": 0.40, "impact": 0.58, "from": -2.30, "peak": 0.55, "follow": -0.25},
+	"cast_point": {"duration": 0.28, "impact": 0.35, "from": -0.40, "peak": -1.35, "follow": -0.55},
+	"cast_raise": {"duration": 0.30, "impact": 0.40, "from": -0.30, "peak": -2.45, "follow": -2.20},
+	"dash": {"duration": 0.24, "impact": 0.30, "from": -0.10, "peak": -1.60, "follow": -1.05},
+}
+
 @export var player_path: NodePath = ^".."
 
 var _player: CharacterBody2D
@@ -65,6 +78,16 @@ var _max_speed: float = 320.0
 
 var _swing_tween: Tween
 var _shoot_tween: Tween
+var _ability_tween: Tween
+
+## Priority layer: an ability's template owns the arms until it finishes, so a
+## weapon auto-attack landing mid-swing cannot overwrite it.
+var _ability_active: bool = false
+var _ability_anim: String = ""
+var _cast_template: String = "cast_raise"
+## Weapon rest pose, from the spec's weapon in data/specs.json.
+var _rest_angle: float = 0.0
+var _two_handed: bool = false
 
 # Test/debug facing of the current animation state.
 var cast_active: bool = false
@@ -284,20 +307,92 @@ func _apply_gear_tint() -> void:
 			glow.visible = _gear_glow > 0.01 and weapon.visible
 
 
-## Snappy swing arc on Arm_R. Duration follows effective APS: a 2.0 APS weapon
-## reaches the end of its arc in ~0.18 s, a slow 1.0 APS swing in ~0.27 s.
-func play_melee_swing(effective_aps: float) -> void:
+## Snappy swing arc on Arm_R for the weapon's own auto-attack swing. Duration
+## follows effective APS: a 2.0 APS weapon reaches the end of its arc in ~0.18 s,
+## a slow 1.0 APS swing in ~0.27 s. Ignored while an ability template plays.
+func play_melee_swing(effective_aps: float) -> float:
+	return play_auto_attack(effective_aps)
+
+
+func play_auto_attack(effective_aps: float) -> float:
+	if _ability_active:
+		return 0.0
+	var base: float = float(TEMPLATES["slash_quick"]["duration"])
 	var duration: float = clampf(0.36 / maxf(effective_aps, 0.4), 0.12, 0.48)
-	if _swing_tween != null and _swing_tween.is_valid():
-		_swing_tween.kill()
+	return _play_template("slash_quick", duration / base, false)
+
+
+## Play one of the shared templates at `speed` (1.0 = the tuned duration).
+## Returns the real duration in seconds, or 0.0 for an unknown template.
+func play_template(anim_id: String, speed: float = 1.0) -> float:
+	return _play_template(anim_id, 1.0 / maxf(speed, 0.2), false)
+
+
+## Ability layer: owns the arms until it ends, beating the auto-attack layer.
+func play_ability_anim(anim_id: String, speed: float = 1.0) -> float:
+	var scale: float = 1.0 / maxf(speed, 0.2)
+	return _play_template(anim_id, scale, true)
+
+
+func _play_template(anim_id: String, scale: float, ability: bool) -> float:
+	if not TEMPLATES.has(anim_id):
+		push_warning("ProceduralAnimator: unknown animation template '%s'" % anim_id)
+		return 0.0
+	var cfg: Dictionary = TEMPLATES[anim_id]
+	var duration: float = maxf(float(cfg["duration"]) * scale, 0.08)
+	var impact: float = clampf(float(cfg["impact"]), 0.10, 0.90)
+	var from: float = float(cfg["from"])
+	var peak: float = float(cfg["peak"])
+	var follow: float = float(cfg["follow"])
+
+	if _ability_tween != null and _ability_tween.is_valid():
+		_ability_tween.kill()
 	_swing_blend = 1.0
-	_swing_angle = 1.05
-	_swing_tween = create_tween()
-	_swing_tween.tween_method(_set_swing_angle, 1.05, -2.05, duration) \
+	_swing_angle = from
+	if ability:
+		_ability_active = true
+		_ability_anim = anim_id
+	_ability_tween = create_tween()
+	_ability_tween.tween_method(_set_swing_angle, from, peak, duration * impact) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_swing_tween.tween_method(_set_swing_angle, -2.05, 0.9, duration * 0.65) \
+	_ability_tween.tween_method(_set_swing_angle, peak, follow, duration * (1.0 - impact) * 0.7) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_swing_tween.tween_callback(func() -> void: _swing_blend = 0.0)
+	_ability_tween.tween_callback(func() -> void:
+		_swing_blend = 0.0
+		if _ability_anim == anim_id:
+			_ability_active = false)
+	return duration
+
+
+## Seconds from template start until the strike lands.
+func impact_time(anim_id: String, speed: float = 1.0) -> float:
+	if not TEMPLATES.has(anim_id):
+		return 0.0
+	var cfg: Dictionary = TEMPLATES[anim_id]
+	return float(cfg["duration"]) * float(cfg["impact"]) / maxf(speed, 0.2)
+
+
+func active_template() -> String:
+	return _ability_anim if _ability_active else ""
+
+
+func is_ability_animating() -> bool:
+	return _ability_active
+
+
+## Weapon rest pose from data: the angle the weapon arm settles at, and whether
+## the off hand grips the same weapon (true) or hangs free (false).
+func set_rest_pose(angle_deg: float, two_handed: bool) -> void:
+	_rest_angle = deg_to_rad(angle_deg)
+	_two_handed = two_handed
+
+
+func rest_angle() -> float:
+	return _rest_angle
+
+
+func is_two_handed() -> bool:
+	return _two_handed
 
 
 func _set_swing_angle(value: float) -> void:
@@ -316,8 +411,9 @@ func _set_shoot_blend(value: float) -> void:
 	_shoot_blend = value
 
 
-func start_cast() -> void:
+func start_cast(template_id: String = "cast_raise") -> void:
 	cast_active = true
+	_cast_template = template_id
 
 
 func set_cast_progress(progress: float) -> void:
@@ -326,11 +422,17 @@ func set_cast_progress(progress: float) -> void:
 
 func release_cast() -> void:
 	cast_active = false
-	_shoot_blend = 1.0
+	if _cast_template == "slam_overhead":
+		# Held overhead for the whole cast, then the strike lands on release.
+		play_ability_anim("slam_overhead", 1.0)
+	else:
+		_shoot_blend = 1.0
 	var tween := create_tween()
 	tween.tween_method(_set_cast_blend, _cast_blend, 0.0, UITokens.MOTION_MED) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_method(_set_shoot_blend, 1.0, 0.0, UITokens.MOTION_MED)
+	if _cast_template != "slam_overhead":
+		tween.parallel().tween_method(_set_shoot_blend, 1.0, 0.0, UITokens.MOTION_MED)
+	_cast_template = "cast_raise"
 
 
 func _set_cast_blend(value: float) -> void:
@@ -407,8 +509,12 @@ func _process(delta: float) -> void:
 	_arm_l.rotation = lerpf(arm_l_base, -2.15, _guard_blend)
 
 	var arm_r_base: float = lerpf(sin(_stride) * 0.5 * _run_blend, -0.75, _air_blend)
+	arm_r_base += _rest_angle
 	_arm_r.rotation = lerpf(arm_r_base, _swing_angle, _swing_blend * 0.9)
 	_arm_r.rotation = lerpf(_arm_r.rotation, -2.45, _cast_blend * 0.9)
+	if _two_handed and _swing_blend < 0.5:
+		# A two-handed grip: the off hand follows the weapon arm.
+		_arm_l.rotation = lerpf(_arm_l.rotation, _arm_r.rotation * 0.55 - 0.10, 0.75)
 	_arm_r.rotation -= _shoot_blend * 0.9
 
 	# Guard / cast / swing read clearly even while running: torso faces forward.

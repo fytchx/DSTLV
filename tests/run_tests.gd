@@ -59,6 +59,7 @@ func _ready() -> void:
 	await test_interrupt()
 	await test_mana_regen()
 	await test_swing_animation_trigger()
+	await test_animation_templates()
 	await test_hit_stop_recovery()
 	await test_camera_shake()
 	await test_melee_chaser_aggro()
@@ -557,6 +558,83 @@ func test_swing_animation_trigger() -> void:
 		"rot=%.2f" % animator._arm_r.rotation)
 	await frames(40)
 	check("swing settles back to neutral", animator._swing_blend < 0.1)
+
+
+## T12: motion is one shared set of templates, chosen by data; the look is the
+## ability's own colour. Layered on purpose so the ability beats the weapon.
+func test_animation_templates() -> void:
+	print("[animation templates]")
+	var ids: Array = ProceduralAnimator.TEMPLATES.keys()
+	var complete: bool = not ids.is_empty()
+	var sane: bool = true
+	for id: String in ids:
+		var t: Dictionary = ProceduralAnimator.TEMPLATES[id]
+		for key: String in ["duration", "impact", "from", "peak", "follow"]:
+			if not t.has(key):
+				complete = false
+		var d: float = float(t.get("duration", 0.0))
+		var imp: float = float(t.get("impact", 0.0))
+		if d < 0.10 or d > 0.70 or imp <= 0.0 or imp >= 1.0:
+			sane = false
+	check("every animation template has a duration, an impact point and an arc",
+		complete and sane and ids.size() >= 4, "%d templates" % ids.size())
+
+	var missing: Array[String] = []
+	var shared: Array[String] = []
+	for spec_id: String in SpecCatalog.spec_ids():
+		for ability: Ability in SpecCatalog.get_spec(spec_id).abilities:
+			if ability.anim == "":
+				continue
+			if not ProceduralAnimator.TEMPLATES.has(ability.anim):
+				missing.append("%s/%s" % [spec_id, ability.id])
+			if ability.anim == "cast_point":
+				shared.append("%s/%s" % [spec_id, ability.id])
+	check("every ability that names a template names a real one",
+		missing.is_empty(), str(missing))
+	check("one template is shared across kits (motion separate from look)",
+		shared.size() >= 2, str(shared))
+
+	animator.play_ability_anim("slam_overhead", 1.0)
+	var blocked: float = animator.play_auto_attack(2.0)
+	check("a weapon swing cannot overwrite an ability animation",
+		blocked == 0.0 and animator.active_template() == "slam_overhead",
+		"active=%s" % animator.active_template())
+	await frames(40)
+	check("the ability layer releases the arms when it finishes",
+		not animator.is_ability_animating() and animator.play_auto_attack(2.0) > 0.0)
+	await frames(40)
+
+	combat.set_spec("guardian")
+	await frames(2)
+	check("Guardian sword rest pose comes from data",
+		not animator.is_two_handed()
+			and is_equal_approx(animator.rest_angle(), deg_to_rad(-18.0)),
+		"%.3f rad" % animator.rest_angle())
+	combat.set_spec("fire")
+	await frames(2)
+	check("Pyromancer staff rest pose is two-handed, from data",
+		animator.is_two_handed()
+			and is_equal_approx(animator.rest_angle(), deg_to_rad(-8.0)),
+		"%.3f rad" % animator.rest_angle())
+
+	combat.set_spec("guardian")
+	await settle_player(Vector2(470, 768), 10)
+	animator.start_cast("cast_point")
+	player._joystick.output = Vector2(1.0, 0.0)
+	var legs_moved: bool = false
+	var previous: float = animator._leg_l.rotation
+	for i in 10:
+		await get_tree().physics_frame
+		if absf(animator._leg_l.rotation - previous) > 0.01:
+			legs_moved = true
+		previous = animator._leg_l.rotation
+	check("legs keep running while the arms hold a cast", legs_moved,
+		"leg=%.2f" % animator._leg_l.rotation)
+	check("a cast never locks movement", absf(player.velocity.x) > 10.0,
+		"vx=%.0f" % player.velocity.x)
+	animator.release_cast()
+	await park_joystick()
+	await settle_player(Vector2(470, 768), 20)
 
 
 # --- Milestone 3: juice, archetypes and loot --------------------------------

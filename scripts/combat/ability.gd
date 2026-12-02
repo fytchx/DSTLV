@@ -31,6 +31,14 @@ var charges_gained: int = 0
 var grants_guaranteed_crit: float = 0.0
 var rage_gain: float = 0.0
 var school: String = "Physical"
+## Shared animation template (see ProceduralAnimator.TEMPLATES) and its speed.
+## Motion comes from the template; only the look is per ability.
+var anim: String = ""
+var anim_speed: float = 1.0
+## Look, separate from motion: trail colour (hex, "" = school colour) and which
+## effect the VFX layer should play ("slash", "impact" or "cast").
+var fx_color: String = ""
+var fx_style: String = ""
 
 
 static func from_dict(data: Dictionary) -> Ability:
@@ -61,7 +69,27 @@ static func from_dict(data: Dictionary) -> Ability:
 	ability.grants_guaranteed_crit = float(data.get("grants_guaranteed_crit", 0.0))
 	ability.rage_gain = float(data.get("rage_gain", 0.0))
 	ability.school = str(data.get("school", "Physical"))
+	ability.anim = str(data.get("anim", ""))
+	ability.anim_speed = float(data.get("anim_speed", 1.0))
+	ability.fx_color = str(data.get("fx_color", ""))
+	ability.fx_style = str(data.get("fx_style", ""))
 	return ability
+
+
+## Trail colour: the ability's own hex, else the school colour.
+func trail_color() -> Color:
+	var fallback: Color = UITokens.school_color(school)
+	if fx_color == "":
+		return fallback
+	var parsed: Color = Color.from_string(fx_color, fallback)
+	return parsed
+
+
+## Which effect the VFX layer plays: the ability's own, else by ability kind.
+func effect_style() -> String:
+	if fx_style != "":
+		return fx_style
+	return "slash" if kind.begins_with("melee") else "cast"
 
 
 func range_px() -> float:

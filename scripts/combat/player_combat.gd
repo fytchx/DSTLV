@@ -113,6 +113,7 @@ func set_spec(spec_id: String) -> void:
 		_animator.set_loadout(spec.id)
 		_animator.set_guard(false)
 		_animator.set_gear_tier(gear_tier)
+		_animator.set_rest_pose(spec.weapon_rest_angle_deg(), spec.weapon_two_handed())
 	spec_changed.emit(spec)
 	_emit_vitals()
 
@@ -236,7 +237,7 @@ func _begin_cast(ability: Ability, slot: int) -> bool:
 		_player.movement_locked = true
 		_player.velocity.x = 0.0
 	if _animator != null:
-		_animator.start_cast()
+		_animator.start_cast(_cast_anim_for(ability))
 	cast_started.emit(ability.display_name, _cast_total)
 	return true
 
@@ -312,14 +313,13 @@ func _fail(reason: String) -> bool:
 # --- Effect resolution (behaviour per data id) ------------------------------
 
 func _resolve(ability: Ability, slot: int) -> void:
+	_play_ability_anim(ability)
 	match ability.id:
 		"shield_slam":
 			var target: Node2D = _target_in_range(ability)
-			_melee_anim()
 			if target != null:
 				_deal(ability, target)
 		"cleave":
-			_melee_anim()
 			for enemy: Node in _enemies_in_arc(ability.radius_px()):
 				_deal(ability, enemy as Node2D)
 		"charge":
@@ -373,19 +373,43 @@ func _resolve(ability: Ability, slot: int) -> void:
 func _play_ability_vfx(ability: Ability) -> void:
 	if _vfx == null:
 		return
-	var tint: Color = _vfx.school_color(ability.school.to_lower())
 	var facing: int = 1
-	if _player != null and _player.get("facing") != null:
-		facing = int(_player.get("facing"))
+	if _player != null:
+		facing = int(_player.facing)
 	if ability.kind.begins_with("melee") or ability.id in ["shield_slam", "cleave", "charge"]:
-		_vfx.play("slash", global_position + Vector2(20.0 * facing, -34.0), tint, facing)
+		_vfx.play("slash", global_position + Vector2(20.0 * facing, -34.0),
+			ability.trail_color(), facing)
 	else:
-		_vfx.play("cast", global_position + Vector2(0, -38), tint)
+		_vfx.play(ability.effect_style(), global_position + Vector2(0, -38),
+			ability.trail_color())
 
 
-func _melee_anim() -> void:
-	if _animator != null and weapon != null:
+func _melee_anim(ability: Ability = null) -> void:
+	if _animator == null:
+		return
+	if ability != null and ability.anim != "":
+		_animator.play_ability_anim(ability.anim, ability.anim_speed)
+		return
+	if weapon != null:
 		_animator.play_melee_swing(stats.effective_aps(weapon.aps))
+
+
+## Motion template for a cast: the ability's own if it names one, else a raise.
+func _cast_anim_for(ability: Ability) -> String:
+	if ability != null and ability.anim != "" and ProceduralAnimator.TEMPLATES.has(ability.anim):
+		return ability.anim
+	return "cast_raise"
+
+
+## An ability that names an animation template owns the arms for its duration;
+## ones that do not fall back to the weapon swing (melee) or the shoot pose.
+func _play_ability_anim(ability: Ability) -> void:
+	if _animator == null or ability == null or ability.anim == "":
+		return
+	if ability.kind.begins_with("melee"):
+		_melee_anim(ability)
+	elif ProceduralAnimator.TEMPLATES.has(ability.anim):
+		_animator.play_ability_anim(ability.anim, ability.anim_speed)
 
 
 func _target_in_range(ability: Ability) -> Node2D:

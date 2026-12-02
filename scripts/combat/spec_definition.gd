@@ -25,3 +25,12 @@ func resource_kind() -> String:
 
 func resource_max() -> float:
 	return float(resource.get("max", 100.0))
+
+
+## Weapon rest pose, read by the animator from the spec's weapon data.
+func weapon_rest_angle_deg() -> float:
+	return float(weapon.get("rest_angle_deg", 0.0))
+
+
+func weapon_two_handed() -> bool:
+	return bool(weapon.get("two_handed", false))

@@ -60,8 +60,9 @@ Read the named docs first. Do only the task named.
 Build the arena in `docs/ARENA.md`: 1536x832, horizontal-scrolling camera, the starting layout, 8 spawn markers. Done when the hero and existing enemies can reach every ledge, the camera follows and clamps, the HUD is unchanged, and tests pass.
 - **Result:** arena widened to 1536 px with the six ARENA.md ledges (tiers at y 640/512/384), backdrop repeated across both screens. `ShakeCamera` now follows the hero with 64 px look-ahead and clamps at the walls. `Spawner` (`EnemySpawner`) reads 8 `SpawnMarker` children (5 ground, 3 ledges) and caps living enemies at 12; markers have no enemy scene yet, the roster arrives with T15.
 
-### T12. Animation foundation
+### T12. Animation foundation — DONE
 Read `docs/ANIMATION.md`. Add the data fields, the templates `slash_quick`, `cast_point`, `slam_overhead`, `cast_raise`, and weapon rest poses. Move existing swing, shoot and cast onto them. Done when the animation layer priority works and legs keep running during casts.
+- **Result:** six templates in `ProceduralAnimator.TEMPLATES` (`slash_quick`, `slash_wide`, `slam_overhead`, `cast_point`, `cast_raise`, `dash`), each with a duration, an impact fraction and a three-key arc. Every ability carries `anim`, `anim_speed`, `fx_color` and `fx_style` in `data/specs.json`; the weapon carries `rest_angle_deg` and `two_handed`, so one template serves sword and staff. The auto-attack, shoot and cast poses all play through templates, an ability template outranks the weapon swing, and legs stay on their own layer so running continues through a cast.
 
 ### T13. Guardian kit
 Read `docs/CLASSES.md` and `docs/ANIMATION.md`. Implement the Guardian exactly as written. Do Charge platform landing first and show me it works before the rest if it is unclear.
