@@ -47,7 +47,7 @@ Head leads the run with a small tilt, boots counter-rotate against the shin, and
 - Real class-spec armour art (the current PNGs are placeholders).
 
 ## Test build queue
-Order: T11, T24, T21, T25, T20, T18, T12, T13, T22, T14, T27, T19, T23, T15, T16, T17, T28. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request.
+Order: T11, T24, T21, T25, T20, T18, T12, T13, T22, T14, T27, T19, T23, T15, T16, T17, T28. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request, or one batch (below).
 Read the named docs first. Do only the task named.
 
 ### T11. Arena — DONE
@@ -112,3 +112,14 @@ Purpose: let the creator hand real numbers to an AI, and apply tuning changes wi
 
 ### T28. Loading screen with warm-up
 Show a loading screen at startup and, behind it, spawn each visual effect and sound once off screen so the first cast in a fight does not hitch. Report the load time.
+
+### T29. APK release publishing
+Make every green build on `main` publish its APK to a GitHub Release named `latest` (replace the file each time), signed with the same fixed key every build so the phone installs it as an update. Done when the release page has a direct APK link and installing over the previous build keeps the game data. Describe in `BUILD_STATUS.md` how to install from the release page.
+
+## Batches
+One build to test per batch. Each task is committed separately so one can be reverted.
+- **Batch A, feel and controls:** T25, T20, T18.
+- **Batch B, Guardian slice:** T12, T13, T22.
+- **Batch C, Pyromancer and tuning:** T14, T27, T19.
+- **Batch D, world and polish:** T15, T16, T23, T28, then T17 as art arrives.
+- **Anytime, before Batch A:** T29.
