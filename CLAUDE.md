@@ -11,6 +11,9 @@ Do only the task named. If you see other work worth doing, add it to `docs/TASKS
 ## Long-term vision docs
 `docs/DESIGN_BIBLE.md` (if present) and `docs/DESIGN.md` describe the long-term game. They are not task lists. Never implement from them unless a task names a section. The test build scope is only what `docs/CLASSES.md` and `docs/TASKS.md` say.
 
+## Architecture
+Read `docs/ARCHITECTURE.md` before any task that touches combat, data, saves, input or randomness. If a task would break a rule, stop and say so.
+
 ## Batches
 When asked for a batch (see Batches in `docs/TASKS.md`), do its tasks in the listed order. Commit each task separately with its T number, run the full tests after each one and fix failures before moving on, then push once at the end. Send one final message covering all tasks: what changed, a short test checklist per task, and the APK location. If a task is blocked, stop there, push what is finished, and say so. The scope rule still applies inside a batch: no extra tasks.
 

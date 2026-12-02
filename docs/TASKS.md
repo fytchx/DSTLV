@@ -53,7 +53,7 @@ Batch A shipped T25 (settings screen) and T18 (joystick cone jumps, variable hei
 - Real class-spec armour art (the current PNGs are placeholders).
 
 ## Test build queue
-Order: T11, T24, T21, T25, T20, T18, T12, T13, T22, T14, T27, T19, T23, T15, T16, T17, T28. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request, or one batch (below).
+Order: T31 first, then Batch B. Full list: T11, T24, T21, T25, T20, T18, T12, T13, T22, T14, T27, T19, T23, T15, T16, T17, T28. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request, or one batch (below).
 Read the named docs first. Do only the task named.
 
 ### T11. Arena — DONE
@@ -136,6 +136,9 @@ Also: record the performance baseline in `BUILD_STATUS.md` (it still says not ca
 - **Cause of the button jump:** the cut lived in the stick path but was applied whenever the stick read as "releasing", so a thumb nudged upward during a button jump cut that jump. The stick path has since been reverted with T18, so every jump is full height.
 - **Settings:** wired `effects_quality` and `particle_cap` to the VFX pool and confirmed `fps_cap`; the overlay gained an `fx / nodes` line. Superseded by the creator's revert of T25 in the same build, so the settings screen is gone again and those values are back in the pool defaults.
 - **Performance:** the console redrew all 720x1280 of the HUD every frame, which no setting touched; it now redraws only when a drawn value changes (1448 -> 10 redraws per 600 frames). No batch-A commit measurably raised per-frame script cost on the test machine; the runs overlap. Table in `BUILD_STATUS.md`, baseline and Next rewritten there.
+
+### T31. Architecture audit (read-only, do first)
+Read `docs/ARCHITECTURE.md`. Do not change game code. Check the current code against each rule and write `docs/ARCH_AUDIT.md`: for every violation give the file and line, a severity (blocks co-op, annoying, fine), and a proposed small fix task. Also fix the design bible if present: armor sets are 4 pieces (helm, chest, legs, cloak), not 5; use the terms Aspect and Aspect Points from `docs/GLOSSARY.md`. Done when the audit is pushed and the final message lists the top 5 problems.
 
 ## Batches
 One build to test per batch. Each task is committed separately so one can be reverted.

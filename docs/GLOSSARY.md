@@ -21,4 +21,10 @@ Use these names in player-facing text only. Do not rename existing code, files, 
 | Dungeon instance | Ward |
 | Instance tier | Depth |
 
+| Specialization | Aspect |
+| Unique per-aspect resource (Heating Up, Blizzard, Holy Power, combo points) | Aspect Points (the visible pips are Omens) |
+| Class talent tree and aspect talent tree | both live on the Altar |
+
 These are placeholders until the lore is final. Change them here first.
+
+WoW-derived ability names (Heroic Strike, Hot Streak, Divine Shield, Kill Command and similar) are working names. Rename the closest ones before release.
