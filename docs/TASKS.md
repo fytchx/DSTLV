@@ -47,7 +47,7 @@ Head leads the run with a small tilt, boots counter-rotate against the shin, and
 - Real class-spec armour art (the current PNGs are placeholders).
 
 ## Test build queue
-Order: T11, T24, T21, T20, T18, T12, T13, T22, T14, T19, T23, T15, T16, T17. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request.
+Order: T11, T24, T21, T25, T20, T18, T12, T13, T22, T14, T19, T23, T15, T16, T17. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request.
 Read the named docs first. Do only the task named.
 
 ### T11. Arena — DONE
@@ -73,7 +73,7 @@ Read `docs/ANIMATION.md`. Add the passive follower spring to the cloak sprite.
 The creator adds raw generated sheets (PNG preferred) to `assets/raw/` through the GitHub web uploader. For the sheet type named: remove the background (magenta for gear and enemies, black means keep it and use additive blend), cut the parts or frames, align frames to a common foot baseline in fixed-size cells, downscale to game size (the hero is about 65 game px tall; enemies about 56 to 110), pack into atlases, name files like `enemy_grunt_walk_00.png`, and wire them into the game. Enemy sheets are 12 frames in a 4x3 grid (idle or walk, attack, hurt, death). Frames drift in position and scale, so align them. Keep the original raw sheets untouched.
 
 ### T18. Joystick
-Read `docs/UI.md`. Build the floating joystick: drag-follow, adjustable deadzone, jump by upward push in a narrow cone with variable height, drop by downward cone, jump buffer and coyote time, jump button off by default with a setting to turn it on. Done when it feels right on a phone and tests cover the thresholds.
+Read `docs/UI.md`. Build the floating joystick: drag-follow, adjustable deadzone, jump by upward push in a narrow cone with variable height, drop by downward cone, jump buffer and coyote time, jump button off by default with a setting to turn it on. Joystick base radius must be adjustable (the creator wants a smaller default) along with deadzone, opacity and size, saved between sessions. Done when it feels right on a phone and tests cover the thresholds.
 
 ### T19. Bottom utility zone
 Read `docs/UI.md` and `docs/GLOSSARY.md`. Ask the creator which layout to use (full height with overlaid controls, or slim console) before starting. Then build the 3x3 hotbar plus Apotheosis, the Omens and pet row, the menu row with popup shells, and the empty reserved header. Use the glossary names in player-facing text only.
@@ -97,3 +97,9 @@ Add visual and sound cues for the common combat moments: cast start and finish, 
 ### T24. Performance overlay — DONE
 Add a toggle in settings that shows FPS, frame time, and draw calls. Record a baseline in `BUILD_STATUS.md` on the creator's phone. Target is stable 60 FPS with occasional dips allowed. Do not optimize until the numbers show where the time goes.
 - **Result:** new `SettingsOverlay` opened by a SETTINGS button in the console row (or O). Its one row toggles `PerfOverlay`, a small top-right panel showing FPS, smoothed frame time in ms and draw calls from the render monitor. The baseline entry sits in `BUILD_STATUS.md` awaiting numbers from the creator's phone.
+
+### T25. Settings foundation
+One settings screen, data-driven so new options are one line each, saved between sessions. Sections: Controls (joystick radius, deadzone, size, opacity, jump button on or off, haptics, mirrored layout), Interface (UI scale, damage number density), Performance (FPS cap 30 or 60, effects quality, particle cap), and Developer (FPS overlay toggle). Do not build editors or console commands in this task.
+
+### T26. Dev menu (later)
+Small in-game developer menu for testing: spawn enemy, god mode, set level, teleport to a spawn marker, reload data files. Hidden behind a setting. Not an editor.
