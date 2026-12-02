@@ -440,8 +440,11 @@ func _do_interrupt(ability: Ability) -> void:
 	var best: Node2D = null
 	for enemy: Node in CombatMath.enemies_in_radius(_player.global_position,
 			ability.range_px()):
+		var body := enemy as Node2D
+		if body == null or not CombatMath.is_on_screen(body):
+			continue
 		if enemy.has_method("is_casting") and bool(enemy.call("is_casting")):
-			best = enemy as Node2D
+			best = body
 			break
 	if best != null:
 		best.call("interrupt_cast")
