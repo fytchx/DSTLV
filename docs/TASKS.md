@@ -50,8 +50,9 @@ Head leads the run with a small tilt, boots counter-rotate against the shin, and
 Order: T11, T18, T12, T13, T14, T19, T15, T16, T17. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request.
 Read the named docs first. Do only the task named.
 
-### T11. Arena
+### T11. Arena — DONE
 Build the arena in `docs/ARENA.md`: 1536x832, horizontal-scrolling camera, the starting layout, 8 spawn markers. Done when the hero and existing enemies can reach every ledge, the camera follows and clamps, the HUD is unchanged, and tests pass.
+- **Result:** arena widened to 1536 px with the six ARENA.md ledges (tiers at y 640/512/384), backdrop repeated across both screens. `ShakeCamera` now follows the hero with 64 px look-ahead and clamps at the walls. `Spawner` (`EnemySpawner`) reads 8 `SpawnMarker` children (5 ground, 3 ledges) and caps living enemies at 12; markers have no enemy scene yet, the roster arrives with T15.
 
 ### T12. Animation foundation
 Read `docs/ANIMATION.md`. Add the data fields, the templates `slash_quick`, `cast_point`, `slam_overhead`, `cast_raise`, and weapon rest poses. Move existing swing, shoot and cast onto them. Done when the animation layer priority works and legs keep running during casts.

@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/player/greybox_player.gd" id="2_player"]
@@ -11,21 +11,20 @@
 [ext_resource type="PackedScene" path="res://scenes/enemies/ranged_caster.tscn" id="9_caster"]
 [ext_resource type="Script" path="res://scripts/world/shake_camera.gd" id="10_camera"]
 [ext_resource type="Script" path="res://scripts/loot/inventory.gd" id="11_inventory"]
+[ext_resource type="Script" path="res://scripts/world/enemy_spawner.gd" id="12_spawner"]
+[ext_resource type="Script" path="res://scripts/world/spawn_marker.gd" id="13_marker"]
 
 [sub_resource type="RectangleShape2D" id="Shape_player"]
 size = Vector2(36, 62)
 
 [sub_resource type="RectangleShape2D" id="Shape_ground"]
-size = Vector2(720, 64)
+size = Vector2(1536, 64)
 
 [sub_resource type="RectangleShape2D" id="Shape_wall"]
 size = Vector2(16, 832)
 
-[sub_resource type="RectangleShape2D" id="Shape_platform_a"]
-size = Vector2(220, 24)
-
-[sub_resource type="RectangleShape2D" id="Shape_platform_b"]
-size = Vector2(180, 24)
+[sub_resource type="RectangleShape2D" id="Shape_ledge"]
+size = Vector2(256, 24)
 
 [sub_resource type="Environment" id="Env_vault"]
 background_mode = 1
@@ -44,15 +43,23 @@ script = ExtResource("1_main")
 
 [node name="Backdrop" type="Polygon2D" parent="Arena"]
 color = Color(0.115, 0.12, 0.145, 1)
-polygon = PackedVector2Array(0, 0, 720, 0, 720, 832, 0, 832)
+polygon = PackedVector2Array(0, 0, 1536, 0, 1536, 832, 0, 832)
 
-[node name="VaultArch" type="Polygon2D" parent="Arena"]
+[node name="VaultArchLeft" type="Polygon2D" parent="Arena"]
 color = Color(0.145, 0.15, 0.178, 1)
 polygon = PackedVector2Array(60, 0, 660, 0, 660, 300, 620, 300, 620, 140, 100, 140, 100, 300, 60, 300)
 
-[node name="ArchShadow" type="Polygon2D" parent="Arena"]
+[node name="VaultArchRight" type="Polygon2D" parent="Arena"]
+color = Color(0.145, 0.15, 0.178, 1)
+polygon = PackedVector2Array(876, 0, 1476, 0, 1476, 300, 1436, 300, 1436, 140, 916, 140, 916, 300, 876, 300)
+
+[node name="ArchShadowLeft" type="Polygon2D" parent="Arena"]
 color = Color(0.075, 0.08, 0.10, 1)
 polygon = PackedVector2Array(120, 0, 600, 0, 600, 120, 120, 120)
+
+[node name="ArchShadowRight" type="Polygon2D" parent="Arena"]
+color = Color(0.075, 0.08, 0.10, 1)
+polygon = PackedVector2Array(936, 0, 1416, 0, 1416, 120, 936, 120)
 
 [node name="PillarLeft" type="Polygon2D" parent="Arena"]
 color = Color(0.165, 0.17, 0.20, 1)
@@ -62,43 +69,55 @@ polygon = PackedVector2Array(74, 120, 118, 120, 118, 700, 74, 700)
 color = Color(0.24, 0.20, 0.16, 1)
 polygon = PackedVector2Array(74, 120, 82, 120, 82, 700, 74, 700)
 
+[node name="PillarMid" type="Polygon2D" parent="Arena"]
+color = Color(0.165, 0.17, 0.20, 1)
+polygon = PackedVector2Array(746, 120, 790, 120, 790, 700, 746, 700)
+
+[node name="PillarMidGlint" type="Polygon2D" parent="Arena"]
+color = Color(0.24, 0.20, 0.16, 1)
+polygon = PackedVector2Array(746, 120, 754, 120, 754, 700, 746, 700)
+
 [node name="PillarRight" type="Polygon2D" parent="Arena"]
 color = Color(0.165, 0.17, 0.20, 1)
-polygon = PackedVector2Array(602, 120, 646, 120, 646, 700, 602, 700)
+polygon = PackedVector2Array(1418, 120, 1462, 120, 1462, 700, 1418, 700)
 
 [node name="PillarRightGlint" type="Polygon2D" parent="Arena"]
 color = Color(0.24, 0.20, 0.16, 1)
-polygon = PackedVector2Array(638, 120, 646, 120, 646, 700, 638, 700)
+polygon = PackedVector2Array(1454, 120, 1462, 120, 1462, 700, 1454, 700)
 
 [node name="BrazierLeft" type="Polygon2D" parent="Arena"]
 color = Color(0.85, 0.55, 0.26, 0.85)
 polygon = PackedVector2Array(96, 372, 106, 364, 116, 372, 116, 384, 106, 392, 96, 384)
 
+[node name="BrazierMid" type="Polygon2D" parent="Arena"]
+color = Color(0.85, 0.55, 0.26, 0.85)
+polygon = PackedVector2Array(758, 372, 768, 364, 778, 372, 778, 384, 768, 392, 758, 384)
+
 [node name="BrazierRight" type="Polygon2D" parent="Arena"]
 color = Color(0.85, 0.55, 0.26, 0.85)
-polygon = PackedVector2Array(604, 372, 614, 364, 624, 372, 624, 384, 614, 392, 604, 384)
+polygon = PackedVector2Array(1420, 372, 1430, 364, 1440, 372, 1440, 384, 1430, 392, 1420, 384)
 
 [node name="FloorGlowFar" type="Polygon2D" parent="Arena"]
 color = Color(0.34, 0.30, 0.24, 0.06)
-polygon = PackedVector2Array(60, 690, 660, 690, 660, 768, 60, 768)
+polygon = PackedVector2Array(0, 690, 1536, 690, 1536, 768, 0, 768)
 
 [node name="FloorGlowNear" type="Polygon2D" parent="Arena"]
 color = Color(0.42, 0.34, 0.24, 0.09)
-polygon = PackedVector2Array(60, 736, 660, 736, 660, 768, 60, 768)
+polygon = PackedVector2Array(0, 736, 1536, 736, 1536, 768, 0, 768)
 
 [node name="Ground" type="StaticBody2D" parent="Arena"]
-position = Vector2(360, 800)
+position = Vector2(768, 800)
 
 [node name="GroundShape" type="CollisionShape2D" parent="Arena/Ground"]
 shape = SubResource("Shape_ground")
 
 [node name="GroundFill" type="Polygon2D" parent="Arena/Ground"]
 color = Color(0.21, 0.20, 0.195, 1)
-polygon = PackedVector2Array(-360, -32, 360, -32, 360, 32, -360, 32)
+polygon = PackedVector2Array(-768, -32, 768, -32, 768, 32, -768, 32)
 
 [node name="GroundLip" type="Polygon2D" parent="Arena/Ground"]
 color = Color(0.40, 0.33, 0.23, 1)
-polygon = PackedVector2Array(-360, -32, 360, -32, 360, -26, -360, -26)
+polygon = PackedVector2Array(-768, -32, 768, -32, 768, -26, -768, -26)
 
 [node name="WallLeft" type="StaticBody2D" parent="Arena"]
 position = Vector2(8, 416)
@@ -107,48 +126,116 @@ position = Vector2(8, 416)
 shape = SubResource("Shape_wall")
 
 [node name="WallRight" type="StaticBody2D" parent="Arena"]
-position = Vector2(712, 416)
+position = Vector2(1528, 416)
 
 [node name="WallShape" type="CollisionShape2D" parent="Arena/WallRight"]
 shape = SubResource("Shape_wall")
 
 [node name="PlatformA" type="StaticBody2D" parent="Arena" groups=["one_way_platforms"]]
-position = Vector2(230, 652)
+position = Vector2(256, 652)
 collision_layer = 8
 collision_mask = 0
 
 [node name="PlatformShape" type="CollisionShape2D" parent="Arena/PlatformA"]
-shape = SubResource("Shape_platform_a")
+shape = SubResource("Shape_ledge")
 one_way_collision = true
 
 [node name="Fill" type="Polygon2D" parent="Arena/PlatformA"]
 color = Color(0.22, 0.20, 0.19, 1)
-polygon = PackedVector2Array(-110, -12, 110, -12, 110, 12, -110, 12)
+polygon = PackedVector2Array(-128, -12, 128, -12, 128, 12, -128, 12)
 
 [node name="Lip" type="Polygon2D" parent="Arena/PlatformA"]
 color = Color(0.34, 0.29, 0.22, 1)
-polygon = PackedVector2Array(-110, -12, 110, -12, 110, -6, -110, -6)
+polygon = PackedVector2Array(-128, -12, 128, -12, 128, -6, -128, -6)
 
 [node name="PlatformB" type="StaticBody2D" parent="Arena" groups=["one_way_platforms"]]
-position = Vector2(500, 520)
+position = Vector2(448, 524)
 collision_layer = 8
 collision_mask = 0
 
 [node name="PlatformShape" type="CollisionShape2D" parent="Arena/PlatformB"]
-shape = SubResource("Shape_platform_b")
+shape = SubResource("Shape_ledge")
 one_way_collision = true
 
 [node name="Fill" type="Polygon2D" parent="Arena/PlatformB"]
 color = Color(0.22, 0.20, 0.19, 1)
-polygon = PackedVector2Array(-90, -12, 90, -12, 90, 12, -90, 12)
+polygon = PackedVector2Array(-128, -12, 128, -12, 128, 12, -128, 12)
 
 [node name="Lip" type="Polygon2D" parent="Arena/PlatformB"]
 color = Color(0.34, 0.29, 0.22, 1)
-polygon = PackedVector2Array(-90, -12, 90, -12, 90, -6, -90, -6)
+polygon = PackedVector2Array(-128, -12, 128, -12, 128, -6, -128, -6)
+
+[node name="PlatformC" type="StaticBody2D" parent="Arena" groups=["one_way_platforms"]]
+position = Vector2(768, 652)
+collision_layer = 8
+collision_mask = 0
+
+[node name="PlatformShape" type="CollisionShape2D" parent="Arena/PlatformC"]
+shape = SubResource("Shape_ledge")
+one_way_collision = true
+
+[node name="Fill" type="Polygon2D" parent="Arena/PlatformC"]
+color = Color(0.22, 0.20, 0.19, 1)
+polygon = PackedVector2Array(-128, -12, 128, -12, 128, 12, -128, 12)
+
+[node name="Lip" type="Polygon2D" parent="Arena/PlatformC"]
+color = Color(0.34, 0.29, 0.22, 1)
+polygon = PackedVector2Array(-128, -12, 128, -12, 128, -6, -128, -6)
+
+[node name="PlatformD" type="StaticBody2D" parent="Arena" groups=["one_way_platforms"]]
+position = Vector2(1088, 524)
+collision_layer = 8
+collision_mask = 0
+
+[node name="PlatformShape" type="CollisionShape2D" parent="Arena/PlatformD"]
+shape = SubResource("Shape_ledge")
+one_way_collision = true
+
+[node name="Fill" type="Polygon2D" parent="Arena/PlatformD"]
+color = Color(0.22, 0.20, 0.19, 1)
+polygon = PackedVector2Array(-128, -12, 128, -12, 128, 12, -128, 12)
+
+[node name="Lip" type="Polygon2D" parent="Arena/PlatformD"]
+color = Color(0.34, 0.29, 0.22, 1)
+polygon = PackedVector2Array(-128, -12, 128, -12, 128, -6, -128, -6)
+
+[node name="PlatformE" type="StaticBody2D" parent="Arena" groups=["one_way_platforms"]]
+position = Vector2(1280, 652)
+collision_layer = 8
+collision_mask = 0
+
+[node name="PlatformShape" type="CollisionShape2D" parent="Arena/PlatformE"]
+shape = SubResource("Shape_ledge")
+one_way_collision = true
+
+[node name="Fill" type="Polygon2D" parent="Arena/PlatformE"]
+color = Color(0.22, 0.20, 0.19, 1)
+polygon = PackedVector2Array(-128, -12, 128, -12, 128, 12, -128, 12)
+
+[node name="Lip" type="Polygon2D" parent="Arena/PlatformE"]
+color = Color(0.34, 0.29, 0.22, 1)
+polygon = PackedVector2Array(-128, -12, 128, -12, 128, -6, -128, -6)
+
+[node name="PlatformPerch" type="StaticBody2D" parent="Arena" groups=["one_way_platforms"]]
+position = Vector2(768, 396)
+collision_layer = 8
+collision_mask = 0
+
+[node name="PlatformShape" type="CollisionShape2D" parent="Arena/PlatformPerch"]
+shape = SubResource("Shape_ledge")
+one_way_collision = true
+
+[node name="Fill" type="Polygon2D" parent="Arena/PlatformPerch"]
+color = Color(0.22, 0.20, 0.19, 1)
+polygon = PackedVector2Array(-128, -12, 128, -12, 128, 12, -128, 12)
+
+[node name="Lip" type="Polygon2D" parent="Arena/PlatformPerch"]
+color = Color(0.34, 0.29, 0.22, 1)
+polygon = PackedVector2Array(-128, -12, 128, -12, 128, -6, -128, -6)
 
 [node name="ShroudTop" type="Polygon2D" parent="Arena"]
 color = Color(0.03, 0.035, 0.05, 0.55)
-polygon = PackedVector2Array(0, 0, 720, 0, 720, 60, 0, 60)
+polygon = PackedVector2Array(0, 0, 1536, 0, 1536, 60, 0, 60)
 
 [node name="ShroudLeft" type="Polygon2D" parent="Arena"]
 color = Color(0.03, 0.035, 0.05, 0.45)
@@ -156,7 +243,7 @@ polygon = PackedVector2Array(0, 0, 44, 0, 44, 832, 0, 832)
 
 [node name="ShroudRight" type="Polygon2D" parent="Arena"]
 color = Color(0.03, 0.035, 0.05, 0.45)
-polygon = PackedVector2Array(676, 0, 720, 0, 720, 832, 676, 832)
+polygon = PackedVector2Array(1492, 0, 1536, 0, 1536, 832, 1492, 832)
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env_vault")
@@ -165,6 +252,7 @@ environment = SubResource("Env_vault")
 position = Vector2(360, 640)
 enabled = true
 script = ExtResource("10_camera")
+target_path = NodePath("../Player")
 
 [node name="Effects" type="Node2D" parent="." groups=["effects"]]
 
@@ -178,6 +266,44 @@ position = Vector2(110, 768)
 
 [node name="RangedCaster" parent="Enemies" instance=ExtResource("9_caster")]
 position = Vector2(662, 768)
+
+[node name="Spawner" type="Node2D" parent="."]
+script = ExtResource("12_spawner")
+
+[node name="LedgeMid" type="Node2D" parent="Spawner"]
+position = Vector2(768, 640)
+script = ExtResource("13_marker")
+on_ledge = true
+
+[node name="LedgeRight" type="Node2D" parent="Spawner"]
+position = Vector2(1088, 512)
+script = ExtResource("13_marker")
+on_ledge = true
+
+[node name="LedgePerch" type="Node2D" parent="Spawner"]
+position = Vector2(768, 384)
+script = ExtResource("13_marker")
+on_ledge = true
+
+[node name="GroundLeft" type="Node2D" parent="Spawner"]
+position = Vector2(160, 768)
+script = ExtResource("13_marker")
+
+[node name="GroundMidLeft" type="Node2D" parent="Spawner"]
+position = Vector2(448, 768)
+script = ExtResource("13_marker")
+
+[node name="GroundMid" type="Node2D" parent="Spawner"]
+position = Vector2(768, 768)
+script = ExtResource("13_marker")
+
+[node name="GroundMidRight" type="Node2D" parent="Spawner"]
+position = Vector2(1088, 768)
+script = ExtResource("13_marker")
+
+[node name="GroundRight" type="Node2D" parent="Spawner"]
+position = Vector2(1376, 768)
+script = ExtResource("13_marker")
 
 [node name="Player" type="CharacterBody2D" parent="."]
 position = Vector2(200, 768)

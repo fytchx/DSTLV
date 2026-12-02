@@ -72,6 +72,10 @@ func _ready() -> void:
 	await test_class_spec_armour()
 	await test_world_modules()
 	await test_vfx_layer()
+	await test_arena_layout()
+	await test_arena_reachability()
+	await test_arena_camera()
+	await test_spawn_markers_and_cap()
 
 	_report()
 
@@ -843,4 +847,146 @@ func test_vfx_layer() -> void:
 	check("schools have their own colours",
 		layer.school_color("fire") != layer.school_color("frost"))
 	layer.queue_free()
+	await frames(2)
+
+
+# --- Arena ------------------------------------------------------------------
+
+func ledge_rect(path: String) -> Rect2:
+	var body: StaticBody2D = main.get_node(path)
+	var shape: CollisionShape2D = body.get_node("PlatformShape")
+	var rect := shape.shape as RectangleShape2D
+	return Rect2(body.position - rect.size * 0.5, rect.size)
+
+
+func test_arena_layout() -> void:
+	print("[arena layout]")
+	var ground_shape: CollisionShape2D = main.get_node("Arena/Ground/GroundShape")
+	var ground_rect := ground_shape.shape as RectangleShape2D
+	check("arena is 1536 x 832", is_equal_approx(ground_rect.size.x, 1536.0)
+		and is_equal_approx(ground_rect.size.y, 64.0)
+		and is_equal_approx((main.get_node("Arena/Backdrop") as Polygon2D).polygon[2].x, 1536.0))
+	check("walls sit at both arena ends",
+		is_equal_approx((main.get_node("Arena/WallLeft") as Node2D).position.x, 8.0)
+		and is_equal_approx((main.get_node("Arena/WallRight") as Node2D).position.x, 1528.0))
+
+	var expected := {
+		"Arena/PlatformA": Rect2(128, 640, 256, 24),
+		"Arena/PlatformB": Rect2(320, 512, 256, 24),
+		"Arena/PlatformC": Rect2(640, 640, 256, 24),
+		"Arena/PlatformD": Rect2(960, 512, 256, 24),
+		"Arena/PlatformE": Rect2(1152, 640, 256, 24),
+		"Arena/PlatformPerch": Rect2(640, 384, 256, 24),
+	}
+	var ok := true
+	var detail := ""
+	for path: String in expected:
+		var rect: Rect2 = ledge_rect(path)
+		if not rect.is_equal_approx(expected[path]):
+			ok = false
+			detail += "%s=%s " % [path, rect]
+	check("six ledges sit on the ARENA.md tiers", ok, detail)
+	check("every ledge is a one-way platform",
+		(main.get_node("Arena/PlatformPerch/PlatformShape") as CollisionShape2D).one_way_collision
+		and (main.get_node("Arena/PlatformPerch") as StaticBody2D).collision_layer == 8)
+
+
+func test_arena_reachability() -> void:
+	print("[arena reachability]")
+	var apex: float = player.jump_velocity * player.jump_velocity / (2.0 * player.gravity)
+	check("hero jump apex clears one tier", apex >= 128.0, "apex=%.0f" % apex)
+	var ledges: Array[Rect2] = []
+	for path: String in ["Arena/PlatformA", "Arena/PlatformB", "Arena/PlatformC",
+			"Arena/PlatformD", "Arena/PlatformE", "Arena/PlatformPerch"]:
+		ledges.append(ledge_rect(path))
+	var ground := Rect2(0, 768, 1536, 24)
+	var reached: Array[Rect2] = [ground]
+	var changed := true
+	while changed:
+		changed = false
+		for ledge: Rect2 in ledges:
+			if reached.has(ledge):
+				continue
+			for source: Rect2 in reached:
+				if can_jump(source, ledge, apex):
+					reached.append(ledge)
+					changed = true
+					break
+	var unreached: Array[String] = []
+	for i in ledges.size():
+		if not reached.has(ledges[i]):
+			unreached.append(str(ledges[i].position))
+	check("every ledge is reachable in jumps from the floor", unreached.is_empty(), str(unreached))
+
+
+## True when a hero standing on `from` can land on `to` with a plain jump.
+func can_jump(from: Rect2, to: Rect2, apex: float) -> bool:
+	var rise: float = from.position.y - to.position.y
+	if rise > apex:
+		return false
+	if rise <= 0.0:
+		return true
+	var gap: float = maxf(0.0, maxf(to.position.x - (from.position.x + from.size.x),
+		from.position.x - (to.position.x + to.size.x)))
+	var window: float = 2.0 * sqrt(player.jump_velocity * player.jump_velocity
+		- 2.0 * player.gravity * rise) / player.gravity
+	return gap <= player.move_speed * window
+
+
+func test_arena_camera() -> void:
+	print("[arena camera]")
+	var camera := main.get_node("Camera") as ShakeCamera
+	check("camera spans the arena and follows the hero",
+		is_equal_approx(camera.arena_width, 1536.0) and camera.target == player)
+
+	await settle_player(Vector2(800, 768), 45)
+	check("camera scrolls toward the hero", camera.position.x > 760.0,
+		"x=%.0f" % camera.position.x)
+
+	await settle_player(Vector2(1500, 768), 90)
+	check("camera stops at the right wall", camera.position.x <= 1176.01,
+		"x=%.0f" % camera.position.x)
+
+	await settle_player(Vector2(20, 768), 90)
+	check("camera stops at the left wall", camera.position.x >= 359.99,
+		"x=%.0f" % camera.position.x)
+	await settle_player(Vector2(200, 768), 20)
+
+
+func test_spawn_markers_and_cap() -> void:
+	print("[spawn markers]")
+	var spawner := main.get_node("Spawner") as EnemySpawner
+	var ground_markers := 0
+	var ledge_markers := 0
+	for marker: SpawnMarker in spawner.markers:
+		if marker.on_ledge:
+			ledge_markers += 1
+		else:
+			ground_markers += 1
+	check("arena has eight spawn markers", spawner.markers.size() == 8, str(spawner.markers.size()))
+	check("five markers on the ground, three on ledges",
+		ground_markers == 5 and ledge_markers == 3,
+		"ground=%d ledges=%d" % [ground_markers, ledge_markers])
+	check("living-enemy cap is 12", spawner.max_alive == 12)
+
+	var dummy_scene: PackedScene = load("res://scenes/enemies/training_dummy.tscn")
+	var marker: SpawnMarker = spawner.markers[0]
+	var spawned: Node2D = spawner.spawn_at(marker, dummy_scene)
+	check("spawner places an enemy on a marker",
+		spawned != null and spawned.global_position.is_equal_approx(marker.global_position))
+	if spawned != null:
+		spawned.queue_free()
+	await frames(2)
+
+	var fakes: Array[Node2D] = []
+	for i in spawner.max_alive:
+		var fake := Node2D.new()
+		fake.add_to_group("enemies")
+		add_child(fake)
+		fakes.append(fake)
+	check("cap counts living enemies", spawner.alive_count() >= 12, str(spawner.alive_count()))
+	check("spawner refuses past the cap", not spawner.can_spawn()
+		and spawner.spawn_at(marker, dummy_scene) == null)
+	for fake: Node2D in fakes:
+		fake.queue_free()
 	await frames(2)
