@@ -120,6 +120,15 @@ Show a loading screen at startup and, behind it, spawn each visual effect and so
 Make every green build on `main` publish its APK to a GitHub Release named `latest` (replace the file each time), signed with the same fixed key every build so the phone installs it as an update. Done when the release page has a direct APK link and installing over the previous build keeps the game data. Describe in `BUILD_STATUS.md` how to install from the release page.
 - **Result:** the `android` job restores a fixed keystore from Actions secrets, stamps a fresh `version/code` per run, and on a `main` push replaces `dstlv-debug.apk` on the `latest` release with a direct-download link in the notes. Install steps and the one-time uninstall note are in `BUILD_STATUS.md`.
 
+### T30. Jump and settings regression after Batch A (do before Batch B)
+Reported after testing Batch A on the creator's phone: (1) jumping feels immediately cancelled and the hero slams down faster than normal falling, from the joystick and from the jump button, except when the stick is held level; (2) bad performance, and changing settings seems to do nothing.
+Write failing tests first, then fix:
+- A button jump with the stick at neutral reaches the full jump apex. A held stick jump reaches the full apex. A quick tap or flick never gives less than 60% of full height (replace the hard cut to a tiny speed in `_cut_jump` with a minimum apex). Falling speed after 0.3s must match plain gravity within 5%.
+- Find out why button jumps are affected at all (check `_jump_from_stick`, `_wants_drop`, the preset values, and anything that changes gravity or velocity each frame). Report the cause.
+- Settings: only `fps_cap` is read anywhere in code today. `effects_quality` and `particle_cap` are defined but nothing uses them. Wire them to the effect pool, confirm `fps_cap` applies at startup, and prove each one with overlay numbers (FPS, draw calls, nodes) before and after.
+- Performance: compare against the T24 baseline in `BUILD_STATUS.md` and report which Batch A change cost frames. Candidates to check: arena draw calls and node count (T11), HUD updates, joystick redraws.
+Done when the tests pass, each performance setting visibly changes the overlay numbers, and the final message gives the numbers.
+
 ## Batches
 One build to test per batch. Each task is committed separately so one can be reverted.
 - **Batch A, feel and controls:** T25, T20, T18.
