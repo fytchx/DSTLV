@@ -127,7 +127,7 @@ Write failing tests first, then fix:
 - Find out why button jumps are affected at all (check `_jump_from_stick`, `_wants_drop`, the preset values, and anything that changes gravity or velocity each frame). Report the cause.
 - Settings: only `fps_cap` is read anywhere in code today. `effects_quality` and `particle_cap` are defined but nothing uses them. Wire them to the effect pool, confirm `fps_cap` applies at startup, and prove each one with overlay numbers (FPS, draw calls, nodes) before and after.
 - Performance: compare against the T24 baseline in `BUILD_STATUS.md` and report which Batch A change cost frames. Candidates to check: arena draw calls and node count (T11), HUD updates, joystick redraws.
-Done when the tests pass, each performance setting visibly changes the overlay numbers, and the final message gives the numbers.
+Also: record the performance baseline in `BUILD_STATUS.md` (it still says not captured), and rewrite its Next section to match this queue. It uses old task numbers (it calls arena work T23, but T23 is the cue pass here). Done when the tests pass, each performance setting visibly changes the overlay numbers, and the final message gives the numbers.
 
 ## Batches
 One build to test per batch. Each task is committed separately so one can be reverted.
