@@ -22,12 +22,22 @@ Not in the current task queue. Do not implement from this file unless a task nam
 - Hand-built room templates are the atoms for both handmade and generated Wards, so tools built for one improve the other.
 - Variation knobs: theme (Wing), Depth, enemy pools, modifiers, loot tables.
 
-## Test map: the Vestibule (draft, to confirm)
-A center room of 3x2 cells (36x24 tiles, 2304x1536 px) holding training dummies, a stash placeholder and three Thresholds on the back wall. Four 12x12 side cells: Dummy range, Gauntlet (spawn tests), Movement course (jump, drop, Charge), Reliquary placeholder.
+## Test map: Ward select (draft)
+Opening the build shows a selection screen with three options. Only one Ward is loaded at a time and they do not connect to each other. No hub is needed for the test build (the Vestibule can wait).
 
-Three Wards behind the Thresholds:
-1. **Handcrafted:** made by the creator, 4 to 6 rooms, start to set piece. Purpose: improve the building process and test design skill.
-2. **Sandbox:** a blank 24x24 room with dev tools on (spawn, god mode, reset) for chaos.
-3. **Generated:** 6 to 8 rooms from a seed. Shows the seed, with reroll and enter-seed in the dev panel, and a Depth selector.
+All three Wards share the same footprint, 4 cells in a J shape, 3 wide and 2 tall (36x24 tiles, 2304x1536 px):
 
-Open questions: what "4 cells, 3 wide and 2 tall in the middle" means exactly (assumed above), and whether the Vestibule is a place players return to.
+```
+A . .
+B C D
+```
+- A: top-left cell, directly above B. B, C, D: the bottom row of three.
+- Path: start in D, travel left through C and B, climb the shaft into A (the goal, set piece or perch).
+- Vertical link A to B is a shaft socket with ledges inside; horizontal links B-C and C-D are ground-row sockets.
+
+The three options:
+1. **Handcrafted:** the creator builds all four cells by hand. Purpose: improve the building process and test design skill.
+2. **Sandbox:** the same footprint, blank, with dev tools on (spawn, god mode, reset) for chaos.
+3. **Generated:** the same footprint filled from a seed. Fixed layout, so the generator only has to pick and dress cells that match sockets. Shows the seed, with reroll and enter-seed in the dev panel.
+
+Later: varying the footprint itself, bigger Wards, and a Vestibule hub with Thresholds.
