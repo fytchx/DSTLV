@@ -46,7 +46,8 @@ Head leads the run with a small tilt, boots counter-rotate against the shin, and
 - Use the full height of tall phones instead of black bars (arena and console would need to grow).
 - Real class-spec armour art (the current PNGs are placeholders).
 
-## Test build queue (do in order, one per request)
+## Test build queue
+Order: T11, T18, T12, T13, T14, T19, T15, T16, T17. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request.
 Read the named docs first. Do only the task named.
 
 ### T11. Arena
@@ -69,3 +70,9 @@ Read `docs/ANIMATION.md`. Add the passive follower spring to the cloak sprite.
 
 ### T17. Asset import (one sheet type per request)
 The creator adds raw generated sheets (PNG preferred) to `assets/raw/` through the GitHub web uploader. For the sheet type named: remove the background (magenta for gear and enemies, black means keep it and use additive blend), cut the parts or frames, align frames to a common foot baseline in fixed-size cells, downscale to game size (the hero is about 65 game px tall; enemies about 56 to 110), pack into atlases, name files like `enemy_grunt_walk_00.png`, and wire them into the game. Enemy sheets are 12 frames in a 4x3 grid (idle or walk, attack, hurt, death). Frames drift in position and scale, so align them. Keep the original raw sheets untouched.
+
+### T18. Joystick
+Read `docs/UI.md`. Build the floating joystick: drag-follow, adjustable deadzone, jump by upward push in a narrow cone with variable height, drop by downward cone, jump buffer and coyote time, jump button off by default with a setting to turn it on. Done when it feels right on a phone and tests cover the thresholds.
+
+### T19. Bottom utility zone
+Read `docs/UI.md` and `docs/GLOSSARY.md`. Ask the creator which layout to use (full height with overlaid controls, or slim console) before starting. Then build the 3x3 hotbar plus Apotheosis, the Omens and pet row, the menu row with popup shells, and the empty reserved header. Use the glossary names in player-facing text only.

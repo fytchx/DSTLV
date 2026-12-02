@@ -1,0 +1,28 @@
+# UI
+
+## Screen zones (top to bottom)
+1. **Header (reserved):** about 96 game px, empty placeholder for now. Later: Brand (class and spec badge with level), character frame (name, title, Covenant underneath), settings, server time, location and Depth, and The Eye (map and menu hub). Reserve the space now so the camera and arena math never change later.
+2. **Arena view:** the combat view. Kept fairly close on purpose.
+3. **Bottom utility zone:** joystick, hotbar, resource rows, menu row.
+
+The creator is still choosing between "full height with overlaid controls" and "slim console". The layout task must ask which before starting.
+
+## Joystick (left)
+- Floating: appears wherever the thumb lands, no fixed spot. Drag-follow: if the thumb passes the base edge, the base moves with it.
+- Adjustable movement deadzone (start 12%, exposed in settings).
+- Jump button is OFF by default. Jump is a firm upward push inside a narrow cone, so diagonal running does not hop. Easing the stick back below the threshold cuts the jump short (variable height). Downward cone drops through ledges.
+- Jump buffer and coyote time, about 0.1s each. Light haptic tick when crossing the jump or drop threshold. Track each thumb separately.
+- Optional jump button in settings for new players. Mirrored layout option.
+- Combat-info panels that only display (no tapping) can sit under the joystick area.
+
+## Hotbar (right)
+- 3x3 grid plus one larger Apotheosis button set slightly apart. The most used abilities go near the thumb's resting corner.
+- Above the grid: a row for Omens (display only, small) and pet hotbars (tappable).
+
+## Menu row (bottom)
+Litany, Altar (Boons), Crafts, Reliquary, and later others. Each opens a popup over the main screen, in the middle band, leaving the bottom row tappable. In the test build, popups pause combat (tunable).
+
+## Combat text
+- Every hit and every DoT tick shows its own number.
+- Stuns and chills play a short animation, then leave a subtle lasting effect on the character.
+- Later: rules for stacking and fading when many ticks overlap.
