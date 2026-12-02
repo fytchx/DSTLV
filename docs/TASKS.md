@@ -47,7 +47,7 @@ Head leads the run with a small tilt, boots counter-rotate against the shin, and
 - Real class-spec armour art (the current PNGs are placeholders).
 
 ## Test build queue
-Order: T11, T24, T21, T25, T20, T18, T12, T13, T22, T14, T19, T23, T15, T16, T17. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request.
+Order: T11, T24, T21, T25, T20, T18, T12, T13, T22, T14, T27, T19, T23, T15, T16, T17, T28. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request.
 Read the named docs first. Do only the task named.
 
 ### T11. Arena — DONE
@@ -103,3 +103,12 @@ One settings screen, data-driven so new options are one line each, saved between
 
 ### T26. Dev menu (later)
 Small in-game developer menu for testing: spawn enemy, god mode, set level, teleport to a spawn marker, reload data files. Hidden behind a setting. Not an editor.
+
+### T27. Telemetry export and tuning import (needs T25 and T14 done)
+Purpose: let the creator hand real numbers to an AI, and apply tuning changes without waiting for an APK build. Lives in the Developer section of settings. Uses the clipboard so no storage permission is needed.
+- **Copy report:** one button copies a compact text report (under 4 KB, summary first, optional raw log): build commit, device and Android version, renderer; FPS average, 1% low, minimum, frame time p95 and p99, worst spike with what was happening, peak draw calls, enemies and VFX alive; combat summary: damage dealt and taken per ability and source, DPS, time to kill per enemy, resource gained and spent, casts started, completed and interrupted, idle time on cooldowns, deaths with cause, and behavior flags (hop loops, enemy stuck over 3s, failed Charge). Plus the last 60 seconds as a short event log.
+- **Paste tuning:** reads a small JSON from the clipboard. Only whitelisted keys (ability costs, cooldowns, cast times, enemy reaction time, movement presets). Show a diff first, then apply for this session only. Unknown keys are ignored and no code is ever run. A reset button restores the shipped values. A "copy current tuning" button exports the live values.
+- Not in scope: charts, graphs, or saving tuning to the repo. When the creator likes the numbers, a normal task commits them to `data/`.
+
+### T28. Loading screen with warm-up
+Show a loading screen at startup and, behind it, spawn each visual effect and sound once off screen so the first cast in a fight does not hitch. Report the load time.
