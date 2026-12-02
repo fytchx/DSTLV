@@ -9,6 +9,11 @@ extends CharacterBody2D
 ## Joystick must cross these thresholds for the vertical gestures to fire.
 const JOY_JUMP_THRESHOLD := -0.60
 const JOY_DROP_THRESHOLD := 0.65
+## Up/down gestures only count near the vertical axis, not on diagonals.
+const JOY_CONE_X := 0.55
+const JUMP_CUT_SPEED := 220.0
+const COYOTE_TIME := 0.10
+const JUMP_BUFFER_TIME := 0.10
 const DROP_THROUGH_TIME := 0.20
 const DROP_NUDGE := 2.0
 
@@ -35,6 +40,10 @@ var _jump_pressed: bool = false
 var _drop_timer: float = 0.0
 var _joy_jump_latch: bool = false
 var _joy_drop_latch: bool = false
+var _coyote: float = 0.0
+var _jump_buffer: float = 0.0
+var _jumping: bool = false
+var _jump_from_stick: bool = false
 
 @onready var rig: ProceduralAnimator = $Rig
 @onready var combat: PlayerCombat = $Combat
@@ -102,8 +111,10 @@ func _physics_process(delta: float) -> void:
 	if not on_floor:
 		velocity.y += gravity * delta
 
-	if _wants_jump(joy) and on_floor:
-		velocity.y = jump_velocity
+	_tick_coyote(on_floor, delta)
+	_read_jump_input(joy)
+	_try_jump()
+	_cut_jump(joy)
 
 	if _wants_drop(joy) and on_floor and not drop_through_active:
 		start_drop_through()
@@ -112,26 +123,64 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 
-## Vertical joystick gesture: pushed up past -0.60 while grounded.
-func _wants_jump(joy: Vector2) -> bool:
-	var jump: bool = false
-	if joy.y <= JOY_JUMP_THRESHOLD and is_on_floor():
+func _tick_coyote(on_floor: bool, delta: float) -> void:
+	if on_floor and velocity.y >= 0.0:
+		_coyote = COYOTE_TIME
+		_jumping = false
+	else:
+		_coyote = maxf(0.0, _coyote - delta)
+
+
+## Raise the up gesture (stick near vertical or the jump button/Space) into the
+## jump buffer, so a press just before landing still jumps.
+func _read_jump_input(joy: Vector2) -> void:
+	if joy.y <= JOY_JUMP_THRESHOLD and absf(joy.x) <= JOY_CONE_X:
 		if not _joy_jump_latch:
 			_joy_jump_latch = true
-			jump = true
+			_jump_buffer = JUMP_BUFFER_TIME
+			_jump_from_stick = true
+			_haptic_tick()
 	elif joy.y > -0.30:
 		_joy_jump_latch = false
 	if _consume_jump():
-		jump = true
-	return jump
+		_jump_buffer = JUMP_BUFFER_TIME
+		_jump_from_stick = false
+	_jump_buffer = maxf(0.0, _jump_buffer - get_physics_process_delta_time())
 
 
-## Vertical joystick gesture: pushed down past 0.65 while grounded, or S/Down.
+func _try_jump() -> void:
+	if _jump_buffer <= 0.0 or _coyote <= 0.0:
+		return
+	velocity.y = jump_velocity
+	_jump_buffer = 0.0
+	_coyote = 0.0
+	_jumping = true
+
+
+func _haptic_tick() -> void:
+	if bool(Settings.value("haptics")):
+		Input.vibrate_handheld(12)
+
+
+## Easing the stick back below the up threshold in mid-air cuts the jump short.
+func _cut_jump(joy: Vector2) -> void:
+	if not _jumping or not _jump_from_stick:
+		return
+	if velocity.y >= 0.0:
+		_jumping = false
+		return
+	if joy.y > -0.30 and velocity.y < -JUMP_CUT_SPEED:
+		velocity.y = -JUMP_CUT_SPEED
+
+
+## Vertical joystick gesture: pushed down past 0.65 near the vertical axis, or S/Down.
 func _wants_drop(joy: Vector2) -> bool:
 	var pressed: bool = Input.is_action_pressed("move_down")
-	if joy.y >= JOY_DROP_THRESHOLD or pressed:
+	var stick_down: bool = joy.y >= JOY_DROP_THRESHOLD and absf(joy.x) <= JOY_CONE_X
+	if stick_down or pressed:
 		if not _joy_drop_latch:
 			_joy_drop_latch = true
+			_haptic_tick()
 			return true
 	elif joy.y < 0.35 and not pressed:
 		_joy_drop_latch = false

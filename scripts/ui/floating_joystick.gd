@@ -9,9 +9,10 @@ extends Control
 
 signal joystick_changed(output: Vector2)
 
-@export var base_radius: float = 112.0
-@export var knob_radius: float = 46.0
-@export var max_offset: float = 96.0
+@export var base_radius: float = 96.0
+@export var knob_radius: float = 40.0
+## The knob travels 85% of the base radius, per the UI spec.
+@export var max_offset: float = 82.0
 @export_range(0.0, 0.9, 0.01) var deadzone: float = 0.12
 
 @export_group("Greybox colours")
@@ -25,13 +26,34 @@ var is_active: bool = false
 var _pointer_id: int = -1
 var _base_center: Vector2 = Vector2.ZERO
 var _knob_center: Vector2 = Vector2.ZERO
+var _opacity: float = 0.75
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	apply_settings()
+	if not Settings.changed.is_connected(_on_setting_changed):
+		Settings.changed.connect(_on_setting_changed)
 	_knob_center = size * 0.5
 	_base_center = _knob_center
 	queue_redraw()
+
+
+## Radius, size, opacity, deadzone and haptics all come from Settings.
+func apply_settings() -> void:
+	var scale: float = float(Settings.value("joystick_size"))
+	base_radius = float(Settings.value("joystick_radius")) * scale
+	max_offset = base_radius * 0.85
+	knob_radius = 40.0 * scale
+	deadzone = float(Settings.value("joystick_deadzone"))
+	_opacity = float(Settings.value("joystick_opacity"))
+	queue_redraw()
+
+
+func _on_setting_changed(id: String, _value: Variant) -> void:
+	match id:
+		"joystick_radius", "joystick_size", "joystick_deadzone", "joystick_opacity", "haptics":
+			apply_settings()
 
 
 func _input(event: InputEvent) -> void:
@@ -64,12 +86,21 @@ func _begin(id: int, global_pos: Vector2) -> void:
 
 func _drag(global_pos: Vector2) -> void:
 	# Tracked in global space so the thumb keeps control outside this Control.
-	var offset: Vector2 = (global_pos - global_position) - _base_center
-	if offset.length() > max_offset:
-		offset = offset.normalized() * max_offset
+	var local: Vector2 = global_pos - global_position
+	var offset: Vector2 = local - _base_center
+	var length: float = offset.length()
+	if length > max_offset:
+		# Past the base edge the base rides with the thumb, so full tilt stays
+		# reachable without lifting the finger.
+		var direction: Vector2 = offset / length
+		_base_center = local - direction * max_offset
+		_base_center.x = clampf(_base_center.x, base_radius * 0.55, size.x - base_radius * 0.55)
+		_base_center.y = clampf(_base_center.y, base_radius * 0.55, size.y - base_radius * 0.55)
+		offset = direction * max_offset
 	_knob_center = _base_center + offset
 	var raw: Vector2 = offset / max_offset
-	_emit(_apply_deadzone(raw))
+	var new_output: Vector2 = _apply_deadzone(raw)
+	_emit(new_output)
 	queue_redraw()
 
 
@@ -105,8 +136,11 @@ func _emit(value: Vector2) -> void:
 
 func _draw() -> void:
 	var center: Vector2 = _base_center if is_active else size * 0.5
-	draw_circle(center, base_radius, base_color)
-	draw_arc(center, base_radius, 0.0, TAU, 64, ring_color, 2.0, true)
-	draw_arc(center, max_offset, 0.0, TAU, 64, Color(ring_color, 0.35), 1.0, true)
-	draw_circle(_knob_center, knob_radius, knob_color)
-	draw_arc(_knob_center, knob_radius, 0.0, TAU, 48, Color(0.1, 0.1, 0.12, 0.9), 2.0, true)
+	var base_tint := Color(base_color, base_color.a * _opacity)
+	var ring_tint := Color(ring_color, ring_color.a * _opacity)
+	var knob_tint := Color(knob_color, knob_color.a * _opacity)
+	draw_circle(center, base_radius, base_tint)
+	draw_arc(center, base_radius, 0.0, TAU, 64, ring_tint, 2.0, true)
+	draw_arc(center, max_offset, 0.0, TAU, 64, Color(ring_tint, ring_tint.a * 0.45), 1.0, true)
+	draw_circle(_knob_center, knob_radius, knob_tint)
+	draw_arc(_knob_center, knob_radius, 0.0, TAU, 48, Color(0.1, 0.1, 0.12, 0.9 * _opacity), 2.0, true)

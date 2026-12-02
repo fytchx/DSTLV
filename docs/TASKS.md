@@ -72,14 +72,16 @@ Read `docs/ANIMATION.md`. Add the passive follower spring to the cloak sprite.
 ### T17. Asset import (one sheet type per request)
 The creator adds raw generated sheets (PNG preferred) to `assets/raw/` through the GitHub web uploader. For the sheet type named: remove the background (magenta for gear and enemies, black means keep it and use additive blend), cut the parts or frames, align frames to a common foot baseline in fixed-size cells, downscale to game size (the hero is about 65 game px tall; enemies about 56 to 110), pack into atlases, name files like `enemy_grunt_walk_00.png`, and wire them into the game. Enemy sheets are 12 frames in a 4x3 grid (idle or walk, attack, hurt, death). Frames drift in position and scale, so align them. Keep the original raw sheets untouched.
 
-### T18. Joystick
+### T18. Joystick — DONE
 Read `docs/UI.md`. Build the floating joystick: drag-follow, adjustable deadzone, jump by upward push in a narrow cone with variable height, drop by downward cone, jump buffer and coyote time, jump button off by default with a setting to turn it on. Joystick base radius must be adjustable (the creator wants a smaller default) along with deadzone, opacity and size, saved between sessions. Done when it feels right on a phone and tests cover the thresholds.
+- **Result:** base default 96 px with the knob travelling 85% of it, base riding with the thumb past the edge, settings for radius/deadzone/size/opacity, haptics tick on the jump and drop thresholds. Jumps need a near-vertical up push (narrow cone), height is variable by easing the stick back, with 0.1 s jump buffer and coyote time; the jump button is off by default. Tests cover the cone, jump cut, buffer and coyote. Phone feel still needs the creator.
 
 ### T19. Bottom utility zone
 Read `docs/UI.md` and `docs/GLOSSARY.md`. Ask the creator which layout to use (full height with overlaid controls, or slim console) before starting. Then build the 3x3 hotbar plus Apotheosis, the Omens and pet row, the menu row with popup shells, and the empty reserved header. Use the glossary names in player-facing text only.
 
-### T20. On-screen targeting
+### T20. On-screen targeting — DONE
 Read the targeting rule in `docs/UI.md`. A target outside the camera view (with a small inset) cannot be targeted, even in range. Covers auto target and every single-target ability. Add a test with the Training Dummy placed off screen.
+- **Result:** `CombatMath.is_on_screen()` checks the live camera view with a 40 px inset; `nearest_enemy()` and the interrupt pick honour it, so auto attacks, Charge and single-target casts skip off-screen enemies while area effects still hit them. Test places the dummy outside the view.
 
 ### T21. Movement responsiveness and feel
 Creator's description: it feels like average consumer internet while playing like a pro at a LAN party. The hero responds slower than the player's input. Treat this as a responsiveness problem first and gravity second.
@@ -98,8 +100,9 @@ Add visual and sound cues for the common combat moments: cast start and finish, 
 Add a toggle in settings that shows FPS, frame time, and draw calls. Record a baseline in `BUILD_STATUS.md` on the creator's phone. Target is stable 60 FPS with occasional dips allowed. Do not optimize until the numbers show where the time goes.
 - **Result:** new `SettingsOverlay` opened by a SETTINGS button in the console row (or O). Its one row toggles `PerfOverlay`, a small top-right panel showing FPS, smoothed frame time in ms and draw calls from the render monitor. The baseline entry sits in `BUILD_STATUS.md` awaiting numbers from the creator's phone.
 
-### T25. Settings foundation
+### T25. Settings foundation — DONE
 One settings screen, data-driven so new options are one line each, saved between sessions. Sections: Controls (joystick radius, deadzone, size, opacity, jump button on or off, haptics, mirrored layout), Interface (UI scale, damage number density), Performance (FPS cap 30 or 60, effects quality, particle cap), and Developer (FPS overlay toggle). Do not build editors or console commands in this task.
+- **Result:** `Settings` autoload holds one definition per option, saves to `user://settings.cfg`, and emits changes; `SettingsOverlay` renders every section from that list. FPS cap, overlay, joystick, jump button, haptics, mirrored layout, damage-number density and UI scale apply live. Effects quality and particle cap are stored for the VFX tuning task (T23/T28), not yet consumed.
 
 ### T26. Dev menu (later)
 Small in-game developer menu for testing: spawn enemy, god mode, set level, teleport to a spawn marker, reload data files. Hidden behind a setting. Not an editor.
