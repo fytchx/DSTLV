@@ -47,7 +47,7 @@ Head leads the run with a small tilt, boots counter-rotate against the shin, and
 - Real class-spec armour art (the current PNGs are placeholders).
 
 ## Test build queue
-Order: T11, T21, T20, T24, T18, T12, T13, T22, T14, T19, T23, T15, T16, T17. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request.
+Order: T11, T24, T21, T20, T18, T12, T13, T22, T14, T19, T23, T15, T16, T17. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request.
 Read the named docs first. Do only the task named.
 
 ### T11. Arena — DONE
@@ -81,8 +81,12 @@ Read `docs/UI.md` and `docs/GLOSSARY.md`. Ask the creator which layout to use (f
 ### T20. On-screen targeting
 Read the targeting rule in `docs/UI.md`. A target outside the camera view (with a small inset) cannot be targeted, even in range. Covers auto target and every single-target ability. Add a test with the Training Dummy placed off screen.
 
-### T21. Movement feel
-Hero movement feels too heavy and not natural mid-combat, and the hero must not fly around the map. Expose gravity, jump speed, fall speed multiplier, air control, and ledge assist (a small nudge up onto a ledge corner when the hero just misses it) as `@export` values. Add three selectable presets in settings (snappy, default, floaty) and a debug readout of jump height and air time. Done when the creator can switch presets on the phone and every ledge tier is reachable with a small margin, with no multi-jump.
+### T21. Movement responsiveness and feel
+Creator's description: it feels like average consumer internet while playing like a pro at a LAN party. The hero responds slower than the player's input. Treat this as a responsiveness problem first and gravity second.
+1. Measure: a debug readout of input-to-motion delay (touch event to the first change in hero velocity) next to frame time.
+2. Remove delay: near-instant start and stop (high acceleration and braking, no smoothing), jump begins on the press or threshold crossing with no wind-up, no smoothing on the joystick, and check the physics tick rate, input handling, and frame pacing settings for Android. Report what you found.
+3. Then expose gravity, jump speed, fall speed multiplier, air control, and ledge assist (a small nudge up onto a ledge corner the hero just misses) as `@export` values, with three presets in settings (snappy, default, floaty).
+Done when the creator can switch presets on the phone, every ledge tier is reachable with a small margin, there is no multi-jump, and the hero stops and starts as fast as the thumb moves.
 
 ### T22. Character strip and cast bar
 Read the strip section in `docs/UI.md`. Move the cast bar onto the character, below the waistline, and add the ramp-up strip (pips and meter support). Add ability-ready flash and resource-full pulse. Add sound hooks on an audio bus with silent placeholders.
