@@ -53,7 +53,7 @@ Batch A shipped T25 (settings screen) and T18 (joystick cone jumps, variable hei
 - Real class-spec armour art (the current PNGs are placeholders).
 
 ## Test build queue
-Order now: T25 and T32 together (new batch A2), then T31, then upload gear and weapon sheets for T17, then T33, then the rest of Batch B (T13, T22). Older order follows. Full list: T11, T24, T21, T25, T20, T18, T12, T13, T22, T14, T27, T19, T23, T15, T16, T17, T28. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request, or one batch (below).
+Order now: T25 and T32 together (new batch A2), then T26, then T31, then upload gear and weapon sheets for T17, then T33, then the rest of Batch B (T13, T22). Older order follows. Full list: T11, T24, T21, T25, T20, T18, T12, T13, T22, T14, T27, T19, T23, T15, T16, T17, T28. T17 (asset import) runs only when a task needs the art: gear sheets after T12, arena kit after T11, enemy sheets with T15. One task per request, or one batch (below).
 Read the named docs first. Do only the task named.
 
 ### T11. Arena — DONE
@@ -110,8 +110,8 @@ Add a toggle in settings that shows FPS, frame time, and draw calls. Record a ba
 ### T25. Settings foundation — REVERTED, back in the queue
 One settings screen, data-driven so new options are one line each, saved between sessions. Sections: Controls (joystick radius, deadzone, size, opacity, jump button on or off, haptics, mirrored layout), Interface (UI scale, damage number density), Performance (FPS cap 30 or 60, effects quality, particle cap), and Developer (FPS overlay toggle). Do not build editors or console commands in this task.
 
-### T26. Dev menu (later)
-Small in-game developer menu for testing: spawn enemy, god mode, set level, teleport to a spawn marker, reload data files. Hidden behind a setting. Not an editor.
+### T26. Live tuning panel (do right after Batch A2)
+A developer panel, hidden behind a Developer setting, for changing numbers on the phone while playing. Build a small tunables registry: each entry has an id, label, group, min, max, step and default, and points at an existing `@export` or data value. The panel lists groups (Movement, Combat, Enemies, Performance) with a slider per entry. Changes apply live and last for the session only. Buttons: Reset all, Copy tuning (copies the changed values as JSON to the clipboard), Paste tuning (reads JSON from the clipboard, shows a diff, then applies). First entries: run speed, jump speed, gravity, jump cut minimum, pad size, ability cooldowns and costs, enemy reaction time and move speed. Add a few quick actions: spawn enemy, god mode, set level, teleport to a spawn marker. Not an editor, no saving to files. When the creator likes the numbers, a normal task commits them to `data/`.
 
 ### T27. Telemetry export and tuning import (needs T25 and T14 done)
 Purpose: let the creator hand real numbers to an AI, and apply tuning changes without waiting for an APK build. Lives in the Developer section of settings. Uses the clipboard so no storage permission is needed.
