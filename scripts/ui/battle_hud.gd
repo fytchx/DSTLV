@@ -361,16 +361,44 @@ func _refresh_passives() -> void:
 
 # --- Frame ------------------------------------------------------------------
 
+var _draw_signature: String = ""
+
+
 func _process(delta: float) -> void:
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		if _toast_time <= 0.0:
 			create_tween().tween_property(_toast, "modulate:a", 0.0, UITokens.MOTION_MED)
-	if _passives_panel.visible:
-		_refresh_passives()
 	if bag != null and bag.is_open():
 		bag.queue_redraw()
+	# A full console redraw shapes a dozen strings, so it only runs when one of
+	# the values it draws actually changed.
+	var signature: String = _signature()
+	if signature == _draw_signature:
+		return
+	_draw_signature = signature
 	queue_redraw()
+	if _passives_panel.visible:
+		_refresh_passives()
+
+
+## Everything `_draw` reads, as one comparable string.
+func _signature() -> String:
+	if combat == null:
+		return "unbound"
+	var parts: PackedStringArray = [
+		str(int(ceil(combat.hp))), str(int(combat.max_hp())),
+		str(int(combat.resource_value)), str(int(combat.resource_max())),
+		combat.resource_kind(),
+		str(combat.charges if combat.spec != null else -1),
+		str(combat.is_casting()), "%.3f" % combat.cast_progress(),
+		combat.cast_ability_name(), str(combat.is_dead()),
+		str(int(combat.absorb_remaining())), str(combat.buffs()),
+	]
+	var weapon: WeaponAutoAttack = combat.weapon
+	if weapon != null:
+		parts.append("%s|%s|%.2f" % [weapon.weapon_name, str(weapon.is_ranged), weapon.aps])
+	return "|".join(parts)
 
 
 func _draw() -> void:

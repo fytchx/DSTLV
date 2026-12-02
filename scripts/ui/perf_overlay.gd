@@ -1,19 +1,23 @@
 class_name PerfOverlay
 extends Control
-## Live performance readout: FPS, smoothed frame time and draw calls.
+## Live performance readout: FPS, smoothed frame time, draw calls, live
+## effects and total scene nodes.
 ##
 ## Off by default. Toggled from the settings panel; the numbers are read-only
 ## and never drive any gameplay code, so the overlay can be left on safely.
 
-const RECT := Rect2(548, 96, 156, 76)
+const RECT := Rect2(548, 96, 156, 96)
 
 var fps: int = 0
 var frame_ms: float = 0.0
 var draw_calls: int = 0
+var live_effects: int = 0
+var nodes: int = 0
 
 var _fps_label: Label
 var _ms_label: Label
 var _draw_label: Label
+var _fx_label: Label
 
 
 func _ready() -> void:
@@ -29,6 +33,7 @@ func _build_labels() -> void:
 	_fps_label = _make_label(Vector2(10, 22), UITokens.FONT_SMALL, UITokens.TEXT)
 	_ms_label = _make_label(Vector2(10, 40), UITokens.FONT_MICRO, UITokens.TEXT_MUTED)
 	_draw_label = _make_label(Vector2(10, 56), UITokens.FONT_MICRO, UITokens.TEXT_MUTED)
+	_fx_label = _make_label(Vector2(10, 72), UITokens.FONT_MICRO, UITokens.TEXT_MUTED)
 
 
 func _make_label(at: Vector2, font_size: int, color: Color) -> Label:
@@ -51,6 +56,17 @@ func _process(delta: float) -> void:
 	_fps_label.text = "%d FPS" % fps
 	_ms_label.text = "%.1f ms" % frame_ms
 	_draw_label.text = "%d draw calls" % draw_calls
+	live_effects = _count_effects()
+	nodes = get_tree().get_node_count()
+	_fx_label.text = "%d fx / %d nodes" % [live_effects, nodes]
+
+
+func _count_effects() -> int:
+	var total: int = 0
+	for layer: Node in get_tree().get_nodes_in_group("vfx_layer"):
+		if layer.has_method("live_count"):
+			total += int(layer.call("live_count"))
+	return total
 
 
 func _draw() -> void:

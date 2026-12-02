@@ -11,7 +11,8 @@ const JOY_JUMP_THRESHOLD := -0.60
 const JOY_DROP_THRESHOLD := 0.65
 ## Up/down gestures only count near the vertical axis, not on diagonals.
 const JOY_CONE_X := 0.55
-const JUMP_CUT_SPEED := 220.0
+## A cut jump never comes down short of this share of a full jump's height.
+const MIN_JUMP_FRACTION := 0.6
 const COYOTE_TIME := 0.10
 const JUMP_BUFFER_TIME := 0.10
 const DROP_THROUGH_TIME := 0.20
@@ -43,7 +44,11 @@ var _joy_drop_latch: bool = false
 var _coyote: float = 0.0
 var _jump_buffer: float = 0.0
 var _jumping: bool = false
+## True when the jump in flight was started by the stick's up gesture, which is
+## the only jump a stick release may shorten.
 var _jump_from_stick: bool = false
+var _buffer_from_stick: bool = false
+var _jump_origin_y: float = 0.0
 
 @onready var rig: ProceduralAnimator = $Rig
 @onready var combat: PlayerCombat = $Combat
@@ -138,13 +143,13 @@ func _read_jump_input(joy: Vector2) -> void:
 		if not _joy_jump_latch:
 			_joy_jump_latch = true
 			_jump_buffer = JUMP_BUFFER_TIME
-			_jump_from_stick = true
+			_buffer_from_stick = true
 			_haptic_tick()
 	elif joy.y > -0.30:
 		_joy_jump_latch = false
 	if _consume_jump():
 		_jump_buffer = JUMP_BUFFER_TIME
-		_jump_from_stick = false
+		_buffer_from_stick = false
 	_jump_buffer = maxf(0.0, _jump_buffer - get_physics_process_delta_time())
 
 
@@ -155,6 +160,8 @@ func _try_jump() -> void:
 	_jump_buffer = 0.0
 	_coyote = 0.0
 	_jumping = true
+	_jump_from_stick = _buffer_from_stick
+	_jump_origin_y = global_position.y
 
 
 func _haptic_tick() -> void:
@@ -162,15 +169,23 @@ func _haptic_tick() -> void:
 		Input.vibrate_handheld(12)
 
 
-## Easing the stick back below the up threshold in mid-air cuts the jump short.
+## Easing the stick back below the up threshold in mid-air shortens a jump the
+## stick itself started. A jump from the button or Space is never cut, and the
+## cut stops at MIN_JUMP_FRACTION of the full height instead of stalling.
 func _cut_jump(joy: Vector2) -> void:
 	if not _jumping or not _jump_from_stick:
 		return
 	if velocity.y >= 0.0:
 		_jumping = false
 		return
-	if joy.y > -0.30 and velocity.y < -JUMP_CUT_SPEED:
-		velocity.y = -JUMP_CUT_SPEED
+	if joy.y > -0.30:
+		var full: float = jump_velocity * jump_velocity / (2.0 * gravity)
+		var climbed: float = _jump_origin_y - global_position.y
+		var left: float = maxf(0.0, full * MIN_JUMP_FRACTION - climbed)
+		var floor_speed: float = -sqrt(2.0 * gravity * left)
+		if velocity.y < floor_speed:
+			velocity.y = floor_speed
+		_jump_from_stick = false
 
 
 ## Vertical joystick gesture: pushed down past 0.65 near the vertical axis, or S/Down.

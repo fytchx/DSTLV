@@ -26,7 +26,9 @@ Litany, Altar (Boons), Crafts, Reliquary, and later others. Each opens a popup o
 - Opened by the SETTINGS button at the right of the console row, or the O key.
 - One scrollable list built from `Settings.OPTIONS`; a new option is one line in `scripts/settings.gd` (label, type, range/choices, default). Values save to `user://settings.cfg`.
 - Sections: Controls (joystick radius, deadzone, size, opacity, jump button, haptics, mirrored layout), Interface (UI scale, damage number density), Performance (FPS cap, effects quality, particle cap), Developer (performance overlay).
-- The overlay sits top-right under the weapon readout and shows FPS, smoothed frame time in ms and draw calls. It is off by default and never blocks touches.
+- The overlay sits top-right under the weapon readout and shows FPS, smoothed frame time in ms, draw calls, and a third line `N fx / M nodes` (effects playing, total scene nodes). It is off by default and never blocks touches.
+- Effects quality: Low draws hit sparks only; Normal and High draw sparks, swing arcs and cast flashes. Particle cap (32/64/128) sets how many effect nodes the pool holds and how many may play at once, so the overlay's node count follows it.
+- The console redraws only when a value it draws changes, not every frame.
 - Mirrored layout moves the joystick to the right and the hotbar/jump button to the left.
 
 ## Character-anchored strip (over the hero)

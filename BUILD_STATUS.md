@@ -7,7 +7,7 @@ T2-T29 added: enemies pause on first sight (`aggro_notice`), gear is a cosmetic 
 
 ## Run and test
 - Import: `godot --headless --path . --import`
-- Tests: `godot --headless --path . res://tests/run_tests.tscn` (195 checks, all passing at last run)
+- Tests: `godot --headless --path . res://tests/run_tests.tscn` (218 checks, all passing at last run)
 - APK: GitHub, Actions tab, latest `Build` run, artifact `dstlv-debug-apk`.
 
 ## Install on your phone (T29)
@@ -24,8 +24,26 @@ The GL Compatibility renderer does not draw WorldEnvironment glow; tier glow is 
 ## Not verified on a device
 Frame rate and touch feel have only been checked by the creator by hand. Armour alignment and bloom have not been seen on a phone.
 
-## Performance baseline (T24)
-Not captured yet. On the phone: SETTINGS → PERFORMANCE OVERLAY: ON, fight one wave, then report the three steady numbers. Target is a stable 60 FPS; do not optimise before these are known.
+## Performance baseline (T24 + T30)
+Headless script cost, measured with `godot --headless --path <tree> res://tests/perf_bench.tscn` (600 frames, 12 enemies hit every 7th frame, bench not committed). Median of the runs per commit, `hud_redraws` = console redraws in those 600 frames:
+
+| Commit | Nodes | Console redraws / 600f | Total ms/frame |
+|---|---|---|---|
+| `2e4fddf` T24 baseline | 247 | 1448 | 16.1 / 17.2 / 21.3 |
+| `a7877e9` T25 settings | 299 | 600 | 20.4 / 23.2 |
+| `4f6a46b` T20 targeting | 299 | 600 | 34.6 / 28.6 |
+| `634cac3` T18 joystick | 299 | 600 | 32.8 / 26.5 |
+| T30 fixed tree | 306 | 10 | 23.9 / 29.1 / 33.6 |
+
+The always-on console redraw was there from T24 on (1448 redraws per 600 frames, ~2.4 per frame), and T30 makes it redraw only when something it draws changed: 600 -> 10 per 600 frames. Per-frame CPU time in headless is unchanged within noise, because headless has no rasterizer and so skips the text shaping and drawing that the redraw pays for on the phone; the FPS effect only shows on a device. No batch-A commit measurably raised per-frame script cost on this runner; the numbers above overlap too much to pin the frame loss on one of them.
+
+Per-setting, from the tests:
+- `fps_cap` 30 -> `Engine.max_fps` 30, 60 -> 60.
+- `particle_cap` 32 -> 12 effect nodes, 128 -> 48 effect nodes, and the overlay's node count rises with it.
+- `effects_quality` low -> swing arcs and cast flashes not drawn (0 active), hit sparks still drawn; high -> arcs drawn.
+- Overlay now shows `N fx / M nodes` next to FPS, frame time and draw calls.
+
+Still not captured: on-phone FPS and draw calls. Those come from the overlay on the device. On the phone: SETTINGS → PERFORMANCE OVERLAY: ON, fight one wave, then report the three steady numbers. Target is a stable 60 FPS; do not optimise before these are known.
 
 ## Next
 T21 (responsiveness) and T23 (arena verticality and kit), then Batch B: T12, T13, T22. Chamber 1 gatekeeper and real class-spec armour art stay on the Later list.

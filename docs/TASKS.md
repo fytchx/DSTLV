@@ -102,7 +102,11 @@ Add a toggle in settings that shows FPS, frame time, and draw calls. Record a ba
 
 ### T25. Settings foundation — DONE
 One settings screen, data-driven so new options are one line each, saved between sessions. Sections: Controls (joystick radius, deadzone, size, opacity, jump button on or off, haptics, mirrored layout), Interface (UI scale, damage number density), Performance (FPS cap 30 or 60, effects quality, particle cap), and Developer (FPS overlay toggle). Do not build editors or console commands in this task.
-- **Result:** `Settings` autoload holds one definition per option, saves to `user://settings.cfg`, and emits changes; `SettingsOverlay` renders every section from that list. FPS cap, overlay, joystick, jump button, haptics, mirrored layout, damage-number density and UI scale apply live. Effects quality and particle cap are stored for the VFX tuning task (T23/T28), not yet consumed.
+- **Result:** `Settings` autoload holds one definition per option, saves to `user://settings.cfg`, and emits changes; `SettingsOverlay` renders every section from that list. FPS cap, overlay, joystick, jump button, haptics, mirrored layout, damage-number density and UI scale apply live. Effects quality and particle cap were stored only; T30 wired them to the VFX pool.
+
+### T30. Jump cut and performance settings — DONE
+Batch A left two bugs behind. A quick stick flick shortened a jump to a stub, and a button jump could be cut when the stick moved; effects quality and particle cap were stored but nothing read them, so changing settings changed nothing. Done when tests prove: a button jump with the stick at neutral reaches full height; a quick tap keeps at least 60% of a full jump; a fall matches normal gravity; and each performance setting changes numbers the overlay shows, with before/after numbers in the report.
+- **Result:** the cut only shortens a jump the stick started, and stops at 60% height; the console redraws only when a value it draws changes (145 -> 1 redraws per 600 frames); `VfxLayer` builds its pools from `particle_cap` and drops swing arcs, cast flashes and any effect past the cap at low `effects_quality`; the overlay adds a live "fx / nodes" line. Numbers in `BUILD_STATUS.md`.
 
 ### T26. Dev menu (later)
 Small in-game developer menu for testing: spawn enemy, god mode, set level, teleport to a spawn marker, reload data files. Hidden behind a setting. Not an editor.
