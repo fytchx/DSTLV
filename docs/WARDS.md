@@ -25,15 +25,16 @@ Not in the current task queue. Do not implement from this file unless a task nam
 ## Test map: Ward select (draft)
 Opening the build shows a selection screen with three options. Only one Ward is loaded at a time and they do not connect to each other. No hub is needed for the test build (the Vestibule can wait).
 
-All three Wards share the same footprint, 4 cells in a J shape, 3 wide and 2 tall (36x24 tiles, 2304x1536 px):
+All three Wards share the same footprint: 4 cells in a T shape, 3 wide and 2 tall (36x24 tiles, 2304x1536 px):
 
 ```
-A . .
+. A .
 B C D
 ```
-- A: top-left cell, directly above B. B, C, D: the bottom row of three.
-- Path: start in D, travel left through C and B, climb the shaft into A (the goal, set piece or perch).
-- Vertical link A to B is a shaft socket with ledges inside; horizontal links B-C and C-D are ground-row sockets.
+- A sits centered above C. B, C, D are the bottom row.
+- C is a junction with three exits: left to B, right to D, up to A.
+- Suggested path: start in B, cross C, climb the shaft into A (goal, set piece or perch). D is an optional side branch (treasure, tougher group, or a dead end to test).
+- Vertical link A to C is a shaft socket with ledges inside; horizontal links B-C and C-D are ground-row sockets.
 
 The three options:
 1. **Handcrafted:** the creator builds all four cells by hand. Purpose: improve the building process and test design skill.
