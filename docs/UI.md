@@ -17,10 +17,18 @@ The creator is still choosing between "full height with overlaid controls" and "
 
 ## Hotbar (right)
 - 3x3 grid plus one larger Apotheosis button set slightly apart. The most used abilities go near the thumb's resting corner.
-- Above the grid: a row for Omens (display only, small) and pet hotbars (tappable).
+- Above the grid: pet hotbars (tappable) only.
 
 ## Menu row (bottom)
 Litany, Altar (Boons), Crafts, Reliquary, and later others. Each opens a popup over the main screen, in the middle band, leaving the bottom row tappable. In the test build, popups pause combat (tunable).
+
+## Character-anchored strip (over the hero)
+- Cast bars sit on the character, just below the waistline, not at the top of the screen. Small, semi-transparent, readable at hero size, never covering the feet.
+- Omens pips, Heating Up style ramp meters, and any other class ramp-up show in the same strip, under the cast bar. The test kit has none yet, but build the strip so a spec can add pips or a meter.
+- Every state has cues: cast start, cast complete, interrupted, ability ready flash, resource full pulse. Sound hooks exist from the start (silent placeholders are fine).
+
+## Targeting rule
+A target must be visible on screen to be targeted, even if it is inside range. Use the camera view with a small inset so it is clearly visible. Applies to auto target, tap targeting, Charge and every single-target ability. Area effects still hit by area.
 
 ## Combat text
 - Every hit and every DoT tick shows its own number.

@@ -24,7 +24,7 @@ Numbers marked (tunable) are starting guesses. Put them in `data/specs.json`, an
 - **Auto attack:** fires a charge of light from the top of the staff. Generates Mana.
 - **Fireball:** 1.1s cast, cannot be cast while moving, costs Mana. Projectile.
 - **Blast Wave:** 0.5s cast, area around the caster. Knocks all targets away (about 160 px, tunable) and applies a slowing daze (about 30% for 3s, tunable). 5s cooldown, costs Mana. Knockback must respect walls. Must stand still (assumption, tunable flag).
-- **Scorch:** 0.75s cast, can be cast while moving. Low damage, generates Mana. No projectile: it hits the target the moment the cast finishes.
+- **Scorch:** NOT instant. Short 0.75s cast with a visible cast bar, can be cast while moving. Low damage, generates Mana. No projectile: it hits the target the moment the cast finishes.
 - **Blazing Trail:** toggle. Large movement speed increase (about +60%, tunable) while draining HP slowly (about 1.5% max HP per second, tunable). Turns itself off below 15% HP (tunable). Flame trail visual only.
 - **Frost Shield:** class-wide, so every mage spec gets it. 15s cooldown, no cost. Absorbs damage (about 30% of max HP, tunable), lasts 8s (tunable). Visible ice bubble that shrinks or cracks as it absorbs.
 - Hotbar order: Scorch, Fireball, Blast Wave, Blazing Trail, Frost Shield.
