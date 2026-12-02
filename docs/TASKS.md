@@ -107,12 +107,6 @@ Add a toggle in settings that shows FPS, frame time, and draw calls. Record a ba
 ### T25. Settings foundation — REVERTED, back in the queue
 One settings screen, data-driven so new options are one line each, saved between sessions. Sections: Controls (joystick radius, deadzone, size, opacity, jump button on or off, haptics, mirrored layout), Interface (UI scale, damage number density), Performance (FPS cap 30 or 60, effects quality, particle cap), and Developer (FPS overlay toggle). Do not build editors or console commands in this task.
 
-### T30. Performance and jump triage — DONE
-Batch A made the game feel slow while nothing in settings changed it, and a flick of the joystick turned a jump into a stub that dropped fast. The console HUD redrew all 720x1280 of itself every frame, which no setting touched; the cut-jump code set upward speed to 220 px/s regardless of where the hero was in the arc.
-- **Result:** the console now redraws only when a value it draws changes (1448 -> 10 redraws per 600 frames on the T24 baseline bench). The cut-jump code is gone with T18.
-- **Reported:** no single batch-A commit measurably raised per-frame script cost on the test machine; the numbers overlap. Numbers are in `BUILD_STATUS.md`.
-- **Still open:** the telemetry task (T27) is the way to get real on-phone numbers.
-
 ### T26. Dev menu (later)
 Small in-game developer menu for testing: spawn enemy, god mode, set level, teleport to a spawn marker, reload data files. Hidden behind a setting. Not an editor.
 
@@ -129,7 +123,7 @@ Show a loading screen at startup and, behind it, spawn each visual effect and so
 Make every green build on `main` publish its APK to a GitHub Release named `latest` (replace the file each time), signed with the same fixed key every build so the phone installs it as an update. Done when the release page has a direct APK link and installing over the previous build keeps the game data. Describe in `BUILD_STATUS.md` how to install from the release page.
 - **Result:** the `android` job restores a fixed keystore from Actions secrets, stamps a fresh `version/code` per run, and on a `main` push replaces `dstlv-debug.apk` on the `latest` release with a direct-download link in the notes. Install steps and the one-time uninstall note are in `BUILD_STATUS.md`.
 
-### T30. Jump and settings regression after Batch A (do before Batch B)
+### T30. Jump and settings regression after Batch A — DONE
 Reported after testing Batch A on the creator's phone: (1) jumping feels immediately cancelled and the hero slams down faster than normal falling, from the joystick and from the jump button, except when the stick is held level; (2) bad performance, and changing settings seems to do nothing.
 Write failing tests first, then fix:
 - A button jump with the stick at neutral reaches the full jump apex. A held stick jump reaches the full apex. A quick tap or flick never gives less than 60% of full height (replace the hard cut to a tiny speed in `_cut_jump` with a minimum apex). Falling speed after 0.3s must match plain gravity within 5%.
@@ -137,6 +131,10 @@ Write failing tests first, then fix:
 - Settings: only `fps_cap` is read anywhere in code today. `effects_quality` and `particle_cap` are defined but nothing uses them. Wire them to the effect pool, confirm `fps_cap` applies at startup, and prove each one with overlay numbers (FPS, draw calls, nodes) before and after.
 - Performance: compare against the T24 baseline in `BUILD_STATUS.md` and report which Batch A change cost frames. Candidates to check: arena draw calls and node count (T11), HUD updates, joystick redraws.
 Also: record the performance baseline in `BUILD_STATUS.md` (it still says not captured), and rewrite its Next section to match this queue. It uses old task numbers (it calls arena work T23, but T23 is the cue pass here). Done when the tests pass, each performance setting visibly changes the overlay numbers, and the final message gives the numbers.
+- **Result:** new checks lock the jump: button jump with the stick neutral, button jump with the stick held level, held stick jump and a two-frame flick all reach the full apex (740 px/s against 1900 px/s gravity), a one-frame tap is never below 60%, and fall speed after 0.3 s matches plain gravity within 5% and only grows.
+- **Cause of the button jump:** the cut lived in the stick path but was applied whenever the stick read as "releasing", so a thumb nudged upward during a button jump cut that jump. The stick path has since been reverted with T18, so every jump is full height.
+- **Settings:** wired `effects_quality` and `particle_cap` to the VFX pool and confirmed `fps_cap`; the overlay gained an `fx / nodes` line. Superseded by the creator's revert of T25 in the same build, so the settings screen is gone again and those values are back in the pool defaults.
+- **Performance:** the console redrew all 720x1280 of the HUD every frame, which no setting touched; it now redraws only when a drawn value changes (1448 -> 10 redraws per 600 frames). No batch-A commit measurably raised per-frame script cost on the test machine; the runs overlap. Table in `BUILD_STATUS.md`, baseline and Next rewritten there.
 
 ## Batches
 One build to test per batch. Each task is committed separately so one can be reverted.

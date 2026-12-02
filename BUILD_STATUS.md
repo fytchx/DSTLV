@@ -7,7 +7,7 @@ T2-T29 added: enemies pause on first sight (`aggro_notice`), gear is a cosmetic 
 
 ## Run and test
 - Import: `godot --headless --path . --import`
-- Tests: `godot --headless --path . res://tests/run_tests.tscn` (167 checks, all passing at last run)
+- Tests: `godot --headless --path . res://tests/run_tests.tscn` (175 checks, all passing at last run)
 - APK: GitHub, Actions tab, latest `Build` run, artifact `dstlv-debug-apk`.
 
 ## Install on your phone (T29)
@@ -37,7 +37,7 @@ The always-on console redraw cost about 2.4 redraws per frame from T24 on, and n
 On the phone: SETTINGS → PERFORMANCE OVERLAY: ON, fight one wave, and report FPS, draw calls and `fx / nodes`. Target is a stable 60 FPS.
 
 ## Undone in this build
-Batch A's T25 (settings screen) and T18 (joystick cone jumps, variable height, buffer, coyote time) are reverted at the creator's request: the joystick jump felt broken on the phone and no setting changed it. T20 (on-screen targeting) stays. Jump is the pre-T18 path: JUMP button, Space, or a firm upward push, always full height. The settings screen is back to the T24 one-row panel with the performance overlay toggle. The two tasks are back in `docs/TASKS.md` as not done.
+Batch A's T25 (settings screen) and T18 (joystick cone jumps, variable height, buffer, coyote time) are reverted at the creator's request: the joystick jump felt broken on the phone and no setting changed it. T20 (on-screen targeting) stays. Jump is the pre-T18 path: JUMP button, Space, or a firm upward push, always full height. The settings screen is back to the T24 one-row panel with the performance overlay toggle. The two tasks are back in `docs/TASKS.md` as not done. T30's jump checks stay in the suite (full apex from every jump source, tap and flick never below 60%, fall equals plain gravity), so a future joystick rework cannot quietly bring the stub jump back.
 
 ## Next
 T21 (responsiveness), then T18 and T25 redone with the phone in the loop, then T12. Chamber 1 gatekeeper and real class-spec armour art stay on the Later list.

@@ -40,6 +40,8 @@ func _ready() -> void:
 	await test_rig_structure()
 	await test_platform_layers()
 	await test_joystick_jump()
+	await test_jump_height_regression()
+	await test_fall_matches_gravity()
 	await test_drop_through()
 	await test_facing_flip()
 	await test_haste_formulas()
@@ -119,6 +121,17 @@ func park_joystick() -> void:
 	await frames(2)
 
 
+## Height gained from rise start (`start_y`) until upward speed reaches zero.
+func measure_jump_apex(start_y: float, max_frames: int = 120) -> float:
+	var top: float = start_y
+	for i in max_frames:
+		await get_tree().physics_frame
+		top = minf(top, player.global_position.y)
+		if i > 2 and player.velocity.y >= 0.0:
+			break
+	return start_y - top
+
+
 # --- Rig --------------------------------------------------------------------
 
 func test_rig_structure() -> void:
@@ -181,6 +194,84 @@ func test_joystick_jump() -> void:
 	check("soft joystick up does not jump", absf(player.velocity.y - before) < 1.0
 		or player.is_on_floor())
 	await park_joystick()
+
+
+## T30: a jump is a jump, whatever the stick does. Every source reaches the full
+## apex and nothing trims upward speed, so a tap or flick is never a stub.
+func test_jump_height_regression() -> void:
+	print("[jump height]")
+	var full: float = player.jump_velocity * player.jump_velocity / (2.0 * player.gravity)
+	await park_joystick()
+	await settle_player(Vector2(200, 768), 30)
+	var start: float = player.global_position.y
+	player.request_jump()
+	var apex: float = await measure_jump_apex(start)
+	check("button jump with stick neutral reaches full apex",
+		apex >= full * 0.95, "apex=%.0f full=%.0f" % [apex, full])
+
+	await settle_player(Vector2(200, 768), 40)
+	start = player.global_position.y
+	player._joystick.output = Vector2(0.55, -0.10)
+	await frames(1)
+	player.request_jump()
+	apex = await measure_jump_apex(start)
+	check("button jump with the stick held level reaches full apex",
+		apex >= full * 0.95, "apex=%.0f full=%.0f" % [apex, full])
+	await park_joystick()
+
+	await settle_player(Vector2(200, 768), 40)
+	start = player.global_position.y
+	player._joystick.output = Vector2(0.0, -0.85)
+	apex = await measure_jump_apex(start)
+	check("held stick jump reaches full apex",
+		apex >= full * 0.95, "apex=%.0f full=%.0f" % [apex, full])
+	await park_joystick()
+
+	# A tap: the button is down for exactly one frame.
+	await settle_player(Vector2(200, 768), 40)
+	start = player.global_position.y
+	player.request_jump()
+	await frames(1)
+	apex = await measure_jump_apex(start)
+	check("a tap never gives less than 60% of full height",
+		apex >= full * 0.60, "apex=%.0f full=%.0f" % [apex, full])
+
+	# A flick: the stick is up for two frames, then let go.
+	await settle_player(Vector2(200, 768), 40)
+	start = player.global_position.y
+	player._joystick.output = Vector2(0.0, -0.85)
+	await frames(2)
+	player._joystick.output = Vector2.ZERO
+	apex = await measure_jump_apex(start)
+	check("a stick flick never gives less than 60% of full height",
+		apex >= full * 0.60, "apex=%.0f full=%.0f" % [apex, full])
+	await park_joystick()
+	await settle_player(Vector2(200, 768), 40)
+
+
+## T30: falling is plain gravity, with nothing trimming the speed mid-air.
+func test_fall_matches_gravity() -> void:
+	print("[fall gravity]")
+	await park_joystick()
+	player.global_position = Vector2(200, 200)
+	player.velocity = Vector2.ZERO
+	await frames(2)
+	player.velocity = Vector2.ZERO
+	var monotonic: bool = true
+	var previous: float = 0.0
+	for i in 18:
+		await get_tree().physics_frame
+		monotonic = monotonic and player.velocity.y >= previous
+		previous = player.velocity.y
+	var expected: float = player.gravity * (18.0 / 60.0)
+	check("falling speed after 0.3 s matches plain gravity within 5%",
+		absf(player.velocity.y - expected) <= expected * 0.05,
+		"vy=%.0f expected=%.0f" % [player.velocity.y, expected])
+	check("fall speed only grows (nothing cuts the fall)", monotonic,
+		"vy=%.0f" % player.velocity.y)
+	check("hero is still airborne after 0.32 s", not player.is_on_floor(),
+		"y=%.0f" % player.global_position.y)
+	await settle_player(Vector2(200, 768), 60)
 
 
 func test_drop_through() -> void:
