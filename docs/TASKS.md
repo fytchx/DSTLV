@@ -113,8 +113,9 @@ Purpose: let the creator hand real numbers to an AI, and apply tuning changes wi
 ### T28. Loading screen with warm-up
 Show a loading screen at startup and, behind it, spawn each visual effect and sound once off screen so the first cast in a fight does not hitch. Report the load time.
 
-### T29. APK release publishing
+### T29. APK release publishing — DONE
 Make every green build on `main` publish its APK to a GitHub Release named `latest` (replace the file each time), signed with the same fixed key every build so the phone installs it as an update. Done when the release page has a direct APK link and installing over the previous build keeps the game data. Describe in `BUILD_STATUS.md` how to install from the release page.
+- **Result:** the `android` job restores a fixed keystore from Actions secrets, stamps a fresh `version/code` per run, and on a `main` push replaces `dstlv-debug.apk` on the `latest` release with a direct-download link in the notes. Install steps and the one-time uninstall note are in `BUILD_STATUS.md`.
 
 ## Batches
 One build to test per batch. Each task is committed separately so one can be reverted.
