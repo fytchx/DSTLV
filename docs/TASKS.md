@@ -145,6 +145,7 @@ Read `docs/ARCHITECTURE.md`. Do not change game code. Check the current code aga
 ## Batches
 One build to test per batch. Each task is committed separately so one can be reverted.
 - **Batch A, feel and controls:** T25, T20, T18. T20 stands. T18 and T25 were reverted after the build (see "Undone" below).
+- **Batch A2, controls and settings:** T25, then T32. T32 replaces T18 (the joystick is retired). Run in this order because the pad's speed and size are settings.
 - **Batch B, Guardian slice:** T12, T13, T22.
 - **Batch C, Pyromancer and tuning:** T14, T27, T19.
 - **Batch D, world and polish:** T15, T16, T23, T28, then T17 as art arrives.
