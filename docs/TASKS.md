@@ -64,8 +64,13 @@ Build the arena in `docs/ARENA.md`: 1536x832, horizontal-scrolling camera, the s
 Read `docs/ANIMATION.md`. Add the data fields, the templates `slash_quick`, `cast_point`, `slam_overhead`, `cast_raise`, and weapon rest poses. Move existing swing, shoot and cast onto them. Done when the animation layer priority works and legs keep running during casts.
 - **Result:** six templates in `ProceduralAnimator.TEMPLATES` (`slash_quick`, `slash_wide`, `slam_overhead`, `cast_point`, `cast_raise`, `dash`), each with a duration, an impact fraction and a three-key arc. Every ability carries `anim`, `anim_speed`, `fx_color` and `fx_style` in `data/specs.json`; the weapon carries `rest_angle_deg` and `two_handed`, so one template serves sword and staff. The auto-attack, shoot and cast poses all play through templates, an ability template outranks the weapon swing, and legs stay on their own layer so running continues through a cast.
 
-### T13. Guardian kit
+### T13. Guardian kit — DONE
 Read `docs/CLASSES.md` and `docs/ANIMATION.md`. Implement the Guardian exactly as written. Do Charge platform landing first and show me it works before the rest if it is unclear.
+- **Result:** hotbar is the four written abilities in order: Heroic Strike, Cleave, Slam, Charge. Charge holds two charges at 5 s each, picks the nearest living on-screen target within 6 tiles, spends nothing when there is none (`No target`), and lands 52 px beside the target on the side the hero came from — ground, Tier 1 ledge and Tier 3 perch all checked. `_surface_y()` now scans ground (layer 1) as well as ledges (layer 8), so a Charge at a ground target lands beside it instead of on its head. Cleave hits up to 3 enemies in its 1.7-tile arc and is gated by its 20 Rage cost; Slam casts for 1.25 s, roots the hero and is refused without Rage. Shield Slam, Interrupt, Iron Fortress and Battle Shout stay in `disabled_abilities` (not deleted) and are off the bar.
+
+### T22. Character strip and cast bar — DONE
+Add the character-anchored strip described in `docs/UI.md`: cast bar on the character just below the waistline, ramp pips and meter support in the same strip, ability-ready flash, resource-full pulse, and sound hooks on an audio bus with silent placeholders.
+- **Result:** `CharacterStrip` rides under the Player, draws the cast bar at y -20 (hip is -26, feet 0) and the pips/meter at y -14, and clears both when the state ends. `PlayerCombat` now emits `cast_completed`, `cast_interrupted`, `ability_ready(slot)` (cooldown or charge returning) and a one-shot `resource_full`. The strip flashes on ready and pulses once per resource fill. The old screen-space cast bar in `BattleHUD` is gone. `CueBus` creates the `Combat` audio bus (`default_bus_layout.tres`) with five silent placeholders (cast start, complete, interrupted, ready, full); a missing stream is a no-op, so T23 drops sounds in without rewiring.
 
 ### T14. Pyromancer kit
 Read `docs/CLASSES.md`. Implement the Pyromancer exactly as written, including Frost Shield as a class-wide ability. Scorch must hit instantly with no projectile.
@@ -94,9 +99,6 @@ Creator's description: it feels like average consumer internet while playing lik
 2. Remove delay: near-instant start and stop (high acceleration and braking, no smoothing), jump begins on the press or threshold crossing with no wind-up, no smoothing on the joystick, and check the physics tick rate, input handling, and frame pacing settings for Android. Report what you found.
 3. Then expose gravity, jump speed, fall speed multiplier, air control, and ledge assist (a small nudge up onto a ledge corner the hero just misses) as `@export` values, with three presets in settings (snappy, default, floaty).
 Done when the creator can switch presets on the phone, every ledge tier is reachable with a small margin, there is no multi-jump, and the hero stops and starts as fast as the thumb moves.
-
-### T22. Character strip and cast bar
-Read the strip section in `docs/UI.md`. Move the cast bar onto the character, below the waistline, and add the ramp-up strip (pips and meter support). Add ability-ready flash and resource-full pulse. Add sound hooks on an audio bus with silent placeholders.
 
 ### T23. Cue pass
 Add visual and sound cues for the common combat moments: cast start and finish, interrupt, hit and crit, low health, stun and chill apply. Use CC0 sounds only, one at a time, and note the source file license in `docs/ASSETS.md`.

@@ -15,6 +15,9 @@ var cooldown_remaining: float = 0.0
 var cooldown_total: float = 0.0
 var gcd_remaining: float = 0.0
 var dimmed: bool = false
+## Charge pool (Charge): pips along the bottom edge; 0 max means a plain cooldown.
+var charges_left: int = 0
+var charges_max: int = 0
 
 var _hovered: bool = false
 var _held: bool = false
@@ -53,6 +56,14 @@ func set_dimmed(value: bool) -> void:
 	if dimmed == value:
 		return
 	dimmed = value
+	queue_redraw()
+
+
+func set_charges(left: int, maximum: int) -> void:
+	if charges_left == left and charges_max == maximum:
+		return
+	charges_left = left
+	charges_max = maximum
 	queue_redraw()
 
 
@@ -150,6 +161,17 @@ func _draw() -> void:
 		draw_string(font, Vector2(0, size.y - 14), ability.short_name,
 			HORIZONTAL_ALIGNMENT_CENTER, size.x, UITokens.FONT_MICRO,
 			UITokens.TEXT if ready_to_use else UITokens.TEXT_MUTED)
+
+	# Charge pips: filled for a charge in hand, hollow for one recharging.
+	if charges_max > 0:
+		var gap: float = 7.0
+		var start_x: float = size.x * 0.5 - (charges_max - 1) * gap * 0.5
+		for i in charges_max:
+			var pip := Vector2(start_x + i * gap, size.y - 26.0)
+			if i < charges_left:
+				draw_circle(pip, 2.6, UITokens.ACCENT)
+			else:
+				draw_arc(pip, 2.6, 0.0, TAU, 10, UITokens.TEXT_MUTED, 1.2, true)
 
 	# Slot number, top-left, always legible.
 	draw_circle(Vector2(18, 18), 11.0, Color(0.04, 0.04, 0.06, 0.85))

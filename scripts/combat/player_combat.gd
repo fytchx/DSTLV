@@ -11,6 +11,12 @@ signal charges_changed(count: int, maximum: int)
 signal cast_started(ability_name: String, total: float)
 signal cast_progress_changed(progress: float)
 signal cast_ended()
+signal cast_completed(ability_name: String)
+signal cast_interrupted(ability_name: String)
+## An ability's own cooldown or a charge came back; the hotbar slot is usable.
+signal ability_ready(slot: int)
+## The resource first reached its maximum: one pulse, not one per tick.
+signal resource_full()
 signal ability_failed(reason: String)
 signal buffs_changed()
 signal player_died()
@@ -216,10 +222,16 @@ func try_activate(slot: int) -> bool:
 		return _fail("gcd")
 	if ability.cost > 0.0 and resource_value < ability.cost:
 		return _fail("resource")
+	if ability.requires_target and _target_in_range(ability) == null:
+		return _fail("no_target")
+	if ability.max_charges > 0 and ability_charges(ability) <= 0:
+		return _fail("no_charge")
 
 	_pay(ability)
 	if ability.rage_gain > 0.0:
 		add_resource(ability.rage_gain)
+	if ability.max_charges > 0:
+		_spend_charge(ability)
 
 	var instant_override: bool = ability.id == "fireball" and charges > 0
 	if ability.cast_time > 0.0 and not instant_override:
@@ -245,6 +257,7 @@ func _begin_cast(ability: Ability, slot: int) -> bool:
 func _cancel_cast() -> void:
 	if _cast_ability == null:
 		return
+	var cancelled_name: String = _cast_ability.display_name
 	_cast_ability = null
 	_cast_left = 0.0
 	_cast_total = 0.0
@@ -253,6 +266,7 @@ func _cancel_cast() -> void:
 	if _animator != null:
 		_animator.release_cast()
 	cast_ended.emit()
+	cast_interrupted.emit(cancelled_name)
 
 
 func _finish_cast() -> void:
@@ -267,6 +281,7 @@ func _finish_cast() -> void:
 		_animator.release_cast()
 	cast_ended.emit()
 	if ability != null:
+		cast_completed.emit(ability.display_name)
 		_apply_cooldown(slot, ability)
 		_resolve(ability, slot)
 
@@ -285,9 +300,69 @@ func _pay(ability: Ability) -> void:
 
 func _apply_cooldown(slot: int, ability: Ability) -> void:
 	if slot >= 0 and slot < cooldowns.size():
-		cooldowns[slot] = stats.effective_cooldown(ability.cooldown, ability.haste_reduces_cd)
+		# A charge pool runs on its own recharge, not the slot cooldown.
+		if ability.max_charges <= 0:
+			cooldowns[slot] = stats.effective_cooldown(ability.cooldown, ability.haste_reduces_cd)
 	if not ability.off_gcd:
 		gcd_left = stats.effective_gcd(GCD_BASE)
+
+
+# --- Charge pools -----------------------------------------------------------
+
+var _charge_count: Dictionary = {}
+var _charge_timer: Dictionary = {}
+
+
+## Charges left for an ability, or 0 when it has no pool.
+func ability_charges(ability: Ability) -> int:
+	if ability == null or ability.max_charges <= 0:
+		return 0
+	return int(_charge_count.get(ability, ability.max_charges))
+
+
+func ability_charge_max(ability: Ability) -> int:
+	return ability.max_charges if ability != null else 0
+
+
+## Seconds until the next charge, or 0 when the pool is full or absent.
+func ability_recharge_left(ability: Ability) -> float:
+	if ability == null or ability.max_charges <= 0:
+		return 0.0
+	if ability_charges(ability) >= ability.max_charges:
+		return 0.0
+	return float(_charge_timer.get(ability, 0.0))
+
+
+func _spend_charge(ability: Ability) -> void:
+	var left: int = ability_charges(ability)
+	_charge_count[ability] = maxi(left - 1, 0)
+	# The first missing charge starts its own timer; later ones queue behind it.
+	if not _charge_timer.has(ability) or float(_charge_timer[ability]) <= 0.0:
+		_charge_timer[ability] = maxf(ability.recharge, 0.1)
+	charges_changed.emit(ability_charges(ability), ability.max_charges)
+
+
+func _tick_charges(delta: float) -> void:
+	if spec == null:
+		return
+	for ability: Ability in spec.abilities:
+		if ability.max_charges <= 0:
+			continue
+		var left: int = ability_charges(ability)
+		if left >= ability.max_charges:
+			_charge_timer[ability] = 0.0
+			continue
+		var timer: float = float(_charge_timer.get(ability, 0.0)) - delta
+		if timer <= 0.0:
+			left += 1
+			_charge_count[ability] = left
+			if left >= ability.max_charges:
+				_charge_timer[ability] = 0.0
+			else:
+				timer = maxf(ability.recharge, 0.1)
+			charges_changed.emit(left, ability.max_charges)
+			ability_ready.emit(spec.abilities.find(ability))
+		_charge_timer[ability] = timer
 
 
 func add_resource(amount: float) -> void:
@@ -295,8 +370,11 @@ func add_resource(amount: float) -> void:
 
 
 func _set_resource(value: float) -> void:
+	var was_full: bool = spec != null and resource_value >= resource_max()
 	resource_value = clampf(value, 0.0, resource_max())
 	resource_changed.emit(resource_value, resource_max(), resource_kind())
+	if not was_full and spec != null and resource_value >= resource_max():
+		resource_full.emit()
 
 
 func _set_charges(value: int) -> void:
@@ -315,12 +393,15 @@ func _fail(reason: String) -> bool:
 func _resolve(ability: Ability, slot: int) -> void:
 	_play_ability_anim(ability)
 	match ability.id:
-		"shield_slam":
+		"shield_slam", "heroic_strike", "slam":
 			var target: Node2D = _target_in_range(ability)
 			if target != null:
 				_deal(ability, target)
 		"cleave":
-			for enemy: Node in _enemies_in_arc(ability.radius_px()):
+			var hit: Array[Node] = _enemies_in_arc(ability.radius_px())
+			if ability.max_targets > 0 and hit.size() > ability.max_targets:
+				hit = hit.slice(0, ability.max_targets)
+			for enemy: Node in hit:
 				_deal(ability, enemy as Node2D)
 		"charge":
 			_do_charge(ability)
@@ -436,7 +517,7 @@ func _deal(ability: Ability, target: Node2D, multiplier: float = 1.0) -> void:
 	var amount: float = float(hit["amount"]) * multiplier
 	var dealt: Variant = target.call("take_damage", amount, ability.school,
 		bool(hit["crit"]), self)
-	var heavy: bool = ability.id == "shield_slam" or ability.id == "fireball"
+	var heavy: bool = ability.id == "slam" or ability.id == "fireball"
 	if heavy or bool(hit["crit"]):
 		CombatFeedback.impact(0.55 if heavy else 0.24, 0.22 if heavy else 0.16, heavy)
 	if _vfx != null:
@@ -447,17 +528,61 @@ func _deal(ability: Ability, target: Node2D, multiplier: float = 1.0) -> void:
 
 func _do_charge(ability: Ability) -> void:
 	var target: Node2D = _target_in_range(ability)
-	var direction: int = _player.facing
+	var landing: Vector2 = _player.global_position + Vector2(
+		_player.facing * ability.distance_tiles * CombatMath.TILE, 0.0)
 	if target != null:
-		direction = 1 if target.global_position.x > _player.global_position.x else -1
-	var distance: float = ability.distance_tiles * CombatMath.TILE
+		landing = _charge_landing(target)
+	var direction: int = 1 if landing.x >= _player.global_position.x else -1
+	var distance: float = absf(landing.x - _player.global_position.x)
 	_player.apply_dash(direction, distance / 0.16, 0.16)
 	var dash_radius: float = 1.3 * CombatMath.TILE
 	await get_tree().create_timer(0.18).timeout
 	if not is_instance_valid(self) or _player == null:
 		return
+	if target != null and is_instance_valid(target):
+		# The platform the target stands on is where the hero must end up, even
+		# if that ledge is above the one the charge started from.
+		_player.global_position = landing
+		_player.velocity = Vector2.ZERO
 	for enemy: Node in CombatMath.enemies_in_radius(_player.global_position, dash_radius):
 		_deal(ability, enemy as Node2D)
+
+
+## The spot the hero ends a Charge on: the surface the target stands on, beside
+## it on the side the hero came from, pulled in toward the target until the
+## ground is solid (ledge edge, wall). Falls back to the nearest valid spot.
+func _charge_landing(target: Node2D) -> Vector2:
+	var surface_y: float = _surface_y(target.global_position)
+	if is_inf(surface_y):
+		return target.global_position
+	var side: float = -1.0
+	if _player.global_position.x > target.global_position.x:
+		side = 1.0
+	var x: float = target.global_position.x + side * 52.0
+	var fallback: Vector2 = Vector2(target.global_position.x + side * 40.0, surface_y)
+	var probe := Vector2(x, target.global_position.y)
+	for i in 14:
+		var ground: float = _surface_y(probe)
+		if absf(ground - surface_y) < 4.0:
+			return Vector2(x, surface_y)
+		if not is_inf(ground) and absf(x - target.global_position.x) < 44.0:
+			fallback = Vector2(x, ground)
+		x = move_toward(x, target.global_position.x, 8.0)
+		probe.x = x
+	return fallback
+
+
+## Y of the solid surface under a world point, or INF when there is none.
+## Layer 1 is the ground and walls; layer 8 is the one-way ledges.
+func _surface_y(point: Vector2) -> float:
+	var space: PhysicsDirectSpaceState2D = _player.get_world_2d().direct_space_state
+	var query := PhysicsRayQueryParameters2D.create(
+		point + Vector2(0, -12), point + Vector2(0, 120), 1 | 8)
+	query.collide_with_areas = false
+	var hit: Dictionary = space.intersect_ray(query)
+	if hit.is_empty():
+		return INF
+	return (hit["position"] as Vector2).y
 
 
 func _do_interrupt(ability: Ability) -> void:
@@ -617,8 +742,13 @@ func _physics_process(delta: float) -> void:
 		return
 
 	for i in cooldowns.size():
+		if cooldowns[i] <= 0.0:
+			continue
 		cooldowns[i] = maxf(0.0, cooldowns[i] - delta)
+		if cooldowns[i] <= 0.0:
+			ability_ready.emit(i)
 	gcd_left = maxf(0.0, gcd_left - delta)
+	_tick_charges(delta)
 	_combat_timer += delta
 	_expire_buffs()
 	_tick_resource(delta)

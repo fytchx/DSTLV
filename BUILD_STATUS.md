@@ -5,9 +5,11 @@ Milestones 1 to 3 done: portrait HUD with floating joystick and 1x2x3 staircase 
 
 T2-T29 added: enemies pause on first sight (`aggro_notice`), gear is a cosmetic 4-piece class set (helm, chest, legs, cloak) with per-spec art in `data/gear_sets.json`, three tier looks in `data/gear_tiers.json` with glow, a modular arena kit and HDR WorldEnvironment, pooled impact/slash/cast VFX, and extra rigid motion (head lead, boot counter-swing, cloak drag). T11: the arena is a 1536 px scrolling room with the six ARENA.md ledges, a follow camera that clamps at the walls, and 8 spawn markers with a 12-enemy living cap. T24: settings panel (SETTINGS button or O) with a performance overlay showing FPS, frame time and draw calls. T29: every green `main` build publishes its APK to the GitHub Release `latest`, signed with one fixed key and a new version code each run.
 
+Batch B so far: T12 animation templates, T13 Guardian kit (Heroic Strike, Cleave, Slam, Charge with two charges that lands on any ledge height), T22 character strip (cast bar on the hero below the waistline, ramp pips and meter, ability-ready flash, resource-full pulse, and a Combat audio bus with five silent cue placeholders).
+
 ## Run and test
 - Import: `godot --headless --path . --import`
-- Tests: `godot --headless --path . res://tests/run_tests.tscn` (175 checks, all passing at last run)
+- Tests: `godot --headless --path . res://tests/run_tests.tscn` (229 checks, all passing at last run)
 - APK: GitHub, Actions tab, latest `Build` run, artifact `dstlv-debug-apk`.
 
 ## Install on your phone (T29)
@@ -40,4 +42,4 @@ On the phone: SETTINGS → PERFORMANCE OVERLAY: ON, fight one wave, and report F
 Batch A's T25 (settings screen) and T18 (joystick cone jumps, variable height, buffer, coyote time) are reverted at the creator's request: the joystick jump felt broken on the phone and no setting changed it. T20 (on-screen targeting) stays. Jump is the pre-T18 path: JUMP button, Space, or a firm upward push, always full height. The settings screen is back to the T24 one-row panel with the performance overlay toggle. The two tasks are back in `docs/TASKS.md` as not done. T30's jump checks stay in the suite (full apex from every jump source, tap and flick never below 60%, fall equals plain gravity), so a future joystick rework cannot quietly bring the stub jump back.
 
 ## Next
-T21 (responsiveness), then T18 and T25 redone with the phone in the loop, then T12. Chamber 1 gatekeeper and real class-spec armour art stay on the Later list.
+T14 (Pyromancer kit), then the rest of batch C. T21 (responsiveness) and the reverted T18/T25 stay queued for when the phone is in the loop. Chamber 1 gatekeeper and real class-spec armour art stay on the Later list.

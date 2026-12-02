@@ -293,6 +293,8 @@ func _on_ability_failed(reason: String) -> void:
 		"cooldown": "Ability not ready",
 		"gcd": "Global cooldown",
 		"busy": "Already casting",
+		"no_target": "No target",
+		"no_charge": "No charges",
 	}
 	show_toast(str(messages.get(reason, "Cannot use that")))
 
@@ -399,15 +401,7 @@ func _draw() -> void:
 		draw_string(font, Vector2(16 + PlayerCombat.CHARGES_MAX * 26 + 6, 77),
 			"HEATING UP", HORIZONTAL_ALIGNMENT_LEFT, 120, UITokens.FONT_MICRO, UITokens.TEXT_MUTED)
 
-	if combat.is_casting():
-		var rect := Rect2(150, 100, 420, 18)
-		draw_rect(rect, UITokens.SURFACE)
-		draw_rect(Rect2(rect.position, Vector2(rect.size.x * combat.cast_progress(), rect.size.y)),
-			UITokens.ACCENT)
-		draw_rect(rect, UITokens.ACCENT_DIM, false, 2.0)
-		draw_string(font, Vector2(rect.position.x, rect.position.y - 8),
-			combat.cast_ability_name().to_upper(), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x,
-			UITokens.FONT_SMALL, UITokens.TEXT)
+	# The cast bar lives on the hero (CharacterStrip), not up here.
 
 	# Weapon readout, top right: makes the movement rule visible to the player.
 	var weapon: WeaponAutoAttack = combat.weapon

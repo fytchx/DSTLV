@@ -62,7 +62,10 @@ static func _build_spec(spec_id: String, data: Dictionary) -> SpecDefinition:
 	spec.stats = StatBlock.from_dict(data.get("stats", {}))
 	spec.weapon = data.get("weapon", {})
 	spec.resource = data.get("resource", {})
-	for entry: Variant in data.get("abilities", []):
+	for entry: Variant in data.get("class_abilities", []):
+		if entry is Dictionary:
+			spec.abilities.append(Ability.from_dict(entry))
+	for entry: Variant in data.get("spec_abilities", data.get("abilities", [])):
 		if entry is Dictionary:
 			spec.abilities.append(Ability.from_dict(entry))
 	spec.passives = data.get("passives", [])

@@ -30,6 +30,13 @@ var charge_damage_bonus: float = 0.0
 var charges_gained: int = 0
 var grants_guaranteed_crit: float = 0.0
 var rage_gain: float = 0.0
+## Charge pool: uses before a recharge. 0 means a plain single cooldown.
+var max_charges: int = 0
+var recharge: float = 0.0
+## Needs a living enemy in range before it will fire (spends nothing otherwise).
+var requires_target: bool = false
+## How many enemies an arc strikes; 0 means every enemy in the arc.
+var max_targets: int = 0
 var school: String = "Physical"
 ## Shared animation template (see ProceduralAnimator.TEMPLATES) and its speed.
 ## Motion comes from the template; only the look is per ability.
@@ -68,6 +75,10 @@ static func from_dict(data: Dictionary) -> Ability:
 	ability.charges_gained = int(data.get("charges_gained", 0))
 	ability.grants_guaranteed_crit = float(data.get("grants_guaranteed_crit", 0.0))
 	ability.rage_gain = float(data.get("rage_gain", 0.0))
+	ability.max_charges = int(data.get("max_charges", 0))
+	ability.recharge = float(data.get("recharge", 0.0))
+	ability.requires_target = bool(data.get("requires_target", false))
+	ability.max_targets = int(data.get("max_targets", 0))
 	ability.school = str(data.get("school", "Physical"))
 	ability.anim = str(data.get("anim", ""))
 	ability.anim_speed = float(data.get("anim_speed", 1.0))

@@ -71,8 +71,12 @@ func _process(_delta: float) -> void:
 		return
 	for i in _slots.size():
 		var slot: ActionSlot = _slots[i]
-		slot.set_cooldown(_combat.cooldown_at(i), _combat.cooldown_total(i), _combat.gcd_left)
 		var ability: Ability = _combat.ability_at(i)
+		slot.set_cooldown(_combat.cooldown_at(i), _combat.cooldown_total(i), _combat.gcd_left)
+		if ability != null and ability.max_charges > 0:
+			slot.set_charges(_combat.ability_charges(ability), ability.max_charges)
+		else:
+			slot.set_charges(0, 0)
 		var unaffordable: bool = ability != null and ability.cost > 0.0 \
 			and _combat.resource_value < ability.cost
 		slot.set_dimmed(unaffordable)
