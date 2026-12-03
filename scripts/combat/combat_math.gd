@@ -113,6 +113,8 @@ static func pop_damage(parent: Node, world_position: Vector2, amount: float,
 		color: Color, crit: bool = false) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
+	if not DamageNumber.density_allows(int(round(amount)), crit):
+		return
 	var number := DamageNumber.new()
 	number.amount = int(round(amount))
 	number.tint = color

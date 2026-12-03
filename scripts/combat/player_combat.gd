@@ -29,6 +29,8 @@ const OUT_OF_COMBAT_TIME := 5.0
 const RESPAWN_TIME := 1.4
 
 var spec: SpecDefinition
+## Tuning-panel debug switch: damage is ignored while true. Never saved.
+var god_mode: bool = false
 var stats: StatBlock
 var base_stats: StatBlock
 var gear: Dictionary = {}
@@ -109,7 +111,6 @@ func set_spec(spec_id: String) -> void:
 	_guaranteed_crit_until = 0.0
 	_dead = false
 	if _player != null:
-		_player.move_speed = stats.move_speed
 		_player.movement_locked = false
 		_player.visible = true
 	if weapon != null:
@@ -672,8 +673,6 @@ func _refresh_stats() -> void:
 		stats.haste += 0.20
 		stats.crit_chance += 0.20
 	_apply_gear()
-	if _player != null:
-		_player.move_speed = stats.move_speed
 	if stats.max_hp > before_max:
 		hp += stats.max_hp - before_max
 	hp = minf(hp, stats.max_hp)
@@ -778,7 +777,7 @@ func _tick_resource(delta: float) -> void:
 # --- Damage in --------------------------------------------------------------
 
 func hurt(amount: float, school: String) -> void:
-	if _dead:
+	if _dead or god_mode:
 		return
 	var damage: float = amount
 	if school == "Fire":

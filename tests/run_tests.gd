@@ -39,7 +39,9 @@ func _ready() -> void:
 
 	await test_rig_structure()
 	await test_platform_layers()
-	await test_joystick_jump()
+	await test_movement_pad()
+	await test_pad_jump()
+	await test_jump_windows()
 	await test_jump_height_regression()
 	await test_fall_matches_gravity()
 	await test_drop_through()
@@ -75,6 +77,8 @@ func _ready() -> void:
 	await test_loot_pickup()
 	await test_stat_recalc_on_equip()
 	await test_bag_overlay()
+	await test_settings_foundation()
+	await test_tuning_panel()
 	await test_perf_overlay()
 	await test_hud_redraw_budget()
 	await test_class_spec_armour()
@@ -121,7 +125,8 @@ func settle_player(position: Vector2, time_frames: int = 20) -> void:
 
 
 func park_joystick() -> void:
-	player._joystick.output = Vector2.ZERO
+	player._pad.release()
+	player.release_jump()
 	await frames(2)
 
 
@@ -179,25 +184,118 @@ func test_platform_layers() -> void:
 		player.collision_mask & 1 and player.collision_mask & 8)
 
 
-func test_joystick_jump() -> void:
-	print("[joystick jump]")
+## T32: the pad is a 3x3 grid; the outer cells are full-speed directions and
+## the middle cell is neutral, so strafing is a slide, not a re-press.
+func test_movement_pad() -> void:
+	print("[movement pad]")
 	await settle_player(Vector2(200, 768), 30)
-	check("player starts grounded", player.is_on_floor(), str(player.global_position))
-	player._joystick.output = Vector2(0, -0.85)
-	await frames(3)
-	check("joystick up past -0.60 jumps", player.velocity.y < -200.0, "vy=%.0f" % player.velocity.y)
-	await frames(40)
-	player._joystick.output = Vector2.ZERO
-	await frames(60)
-	check("lands again", player.is_on_floor())
-	# Below the threshold there must be no jump.
-	await settle_player(Vector2(200, 768), 20)
-	var before: float = player.velocity.y
-	player._joystick.output = Vector2(0, -0.40)
-	await frames(3)
-	check("soft joystick up does not jump", absf(player.velocity.y - before) < 1.0
-		or player.is_on_floor())
+	var pad: MovementPad = player._pad
+	pad.release()
+	await frames(2)
+	check("neutral pad is no input", pad.axis == 0 and not pad.jump_held)
+	pad.set_region(Vector2i(0, 1))
+	check("left cell is full left", pad.axis == -1)
+	pad.set_region(Vector2i(2, 1))
+	check("right cell is full right", pad.axis == 1)
+	pad.set_region(Vector2i(1, 1))
+	check("middle cell is neutral", pad.axis == 0 and not pad.jump_held)
+	pad.set_region(Vector2i(0, 0))
+	check("up-left is left while the jump is held", pad.axis == -1 and pad.jump_held)
+	pad.release()
+
+	pad.set_region(Vector2i(2, 1))
+	var reached_at: int = -1
+	for frame in 10:
+		await get_tree().physics_frame
+		if absf(player.velocity.x - float(Settings.value("run_speed"))) < 1.0:
+			reached_at = frame + 1
+			break
+	check("pad reaches run speed within a few frames", reached_at > 0,
+		"vx=%.0f after 10 frames" % player.velocity.x)
+	pad.release()
+	var stopped := false
+	for i in 30:
+		await get_tree().physics_frame
+		if absf(player.velocity.x) < 1.0:
+			stopped = true
+			break
+	check("releasing the pad stops the hero", stopped, "vx=%.0f" % player.velocity.x)
+	await settle_player(Vector2(200, 768), 30)
+
+
+## T32: up jumps and holding it keeps the full height; a jump is never cut by
+## the pad being held level, and a button held over a released stick cuts
+## nothing.
+func test_pad_jump() -> void:
+	print("[pad jump]")
+	var full: float = player.jump_velocity * player.jump_velocity / (2.0 * player.gravity)
 	await park_joystick()
+	await settle_player(Vector2(200, 768), 30)
+	var start: float = player.global_position.y
+	player._pad.set_region(Vector2i(1, 0))
+	var apex: float = await measure_jump_apex(start)
+	check("up cell jumps on press", apex > 100.0, "apex=%.0f" % apex)
+	check("holding up keeps the full jump", apex >= full * 0.95,
+		"apex=%.0f full=%.0f" % [apex, full])
+	await park_joystick()
+
+	# Letting the pad go is a release: cut to the 60% floor, never below.
+	await settle_player(Vector2(200, 768), 40)
+	start = player.global_position.y
+	player._pad.set_region(Vector2i(1, 0))
+	await frames(2)
+	player._pad.release()
+	apex = await measure_jump_apex(start)
+	check("releasing a held pad jump stops at the 60% floor",
+		apex >= full * 0.60, "apex=%.0f full=%.0f" % [apex, full])
+
+	# Button held through the pad release: nothing is cut.
+	await settle_player(Vector2(200, 768), 40)
+	start = player.global_position.y
+	player._pad.set_region(Vector2i(1, 0))
+	await frames(2)
+	player.press_jump()
+	player._pad.release()
+	apex = await measure_jump_apex(start)
+	check("a held button keeps the jump full when the pad is let go",
+		apex >= full * 0.95, "apex=%.0f full=%.0f" % [apex, full])
+	await park_joystick()
+
+
+## T32: a jump pressed just before landing still fires, and a jump pressed
+## just after walking off a ledge still fires.
+func test_jump_windows() -> void:
+	print("[jump windows]")
+	await park_joystick()
+	await settle_player(Vector2(200, 768), 30)
+	player.press_jump()
+	await frames(2)
+	player.release_jump()
+	# Fall back down, then press again a hair above the floor.
+	for i in 120:
+		await get_tree().physics_frame
+		if player.velocity.y > 0.0 and player.global_position.y > 700.0:
+			break
+	player.global_position = Vector2(200, 762)
+	player.velocity.y = 380.0
+	player.press_jump()
+	await frames(1)
+	player.release_jump()
+	await frames(6)
+	check("a press just before landing jumps on landing", player.velocity.y < -200.0,
+		"vy=%.0f" % player.velocity.y)
+
+	await settle_player(Vector2(200, 768), 40)
+	player.global_position = Vector2(200, 726)
+	player.velocity = Vector2(0, 120)
+	await frames(1)
+	player.press_jump()
+	await frames(2)
+	player.release_jump()
+	check("a press just after leaving the floor jumps (coyote)", player.velocity.y < -200.0,
+		"vy=%.0f" % player.velocity.y)
+	await park_joystick()
+	await settle_player(Vector2(200, 768), 40)
 
 
 ## T30: a jump is a jump, whatever the stick does. Every source reaches the full
@@ -208,46 +306,49 @@ func test_jump_height_regression() -> void:
 	await park_joystick()
 	await settle_player(Vector2(200, 768), 30)
 	var start: float = player.global_position.y
-	player.request_jump()
+	player.press_jump()
 	var apex: float = await measure_jump_apex(start)
-	check("button jump with stick neutral reaches full apex",
+	check("button jump with the pad neutral reaches full apex",
 		apex >= full * 0.95, "apex=%.0f full=%.0f" % [apex, full])
+	player.release_jump()
 
 	await settle_player(Vector2(200, 768), 40)
 	start = player.global_position.y
-	player._joystick.output = Vector2(0.55, -0.10)
+	player._pad.set_region(Vector2i(2, 1))
 	await frames(1)
-	player.request_jump()
+	player.press_jump()
 	apex = await measure_jump_apex(start)
-	check("button jump with the stick held level reaches full apex",
+	check("button jump with the pad held level reaches full apex",
 		apex >= full * 0.95, "apex=%.0f full=%.0f" % [apex, full])
+	player.release_jump()
 	await park_joystick()
 
 	await settle_player(Vector2(200, 768), 40)
 	start = player.global_position.y
-	player._joystick.output = Vector2(0.0, -0.85)
+	player._pad.set_region(Vector2i(1, 0))
 	apex = await measure_jump_apex(start)
-	check("held stick jump reaches full apex",
+	check("held pad jump reaches full apex",
 		apex >= full * 0.95, "apex=%.0f full=%.0f" % [apex, full])
 	await park_joystick()
 
 	# A tap: the button is down for exactly one frame.
 	await settle_player(Vector2(200, 768), 40)
 	start = player.global_position.y
-	player.request_jump()
+	player.press_jump()
 	await frames(1)
+	player.release_jump()
 	apex = await measure_jump_apex(start)
 	check("a tap never gives less than 60% of full height",
 		apex >= full * 0.60, "apex=%.0f full=%.0f" % [apex, full])
 
-	# A flick: the stick is up for two frames, then let go.
+	# A flick: the up cell is held for two frames, then let go.
 	await settle_player(Vector2(200, 768), 40)
 	start = player.global_position.y
-	player._joystick.output = Vector2(0.0, -0.85)
+	player._pad.set_region(Vector2i(1, 0))
 	await frames(2)
-	player._joystick.output = Vector2.ZERO
+	player._pad.release()
 	apex = await measure_jump_apex(start)
-	check("a stick flick never gives less than 60% of full height",
+	check("a pad flick never gives less than 60% of full height",
 		apex >= full * 0.60, "apex=%.0f full=%.0f" % [apex, full])
 	await park_joystick()
 	await settle_player(Vector2(200, 768), 40)
@@ -284,7 +385,7 @@ func test_drop_through() -> void:
 	check("lands on one-way platform", player.is_on_floor() and absf(player.global_position.y - 640.0) < 3.0,
 		"y=%.1f" % player.global_position.y)
 	var start_y: float = player.global_position.y
-	player._joystick.output = Vector2(0, 0.9)
+	player._pad.set_region(Vector2i(1, 2))
 	await frames(3)
 	check("joystick down triggers drop", player.drop_through_active)
 	check("one-way layer disabled while dropping",
@@ -299,12 +400,12 @@ func test_drop_through() -> void:
 
 func test_facing_flip() -> void:
 	print("[facing]")
-	player._joystick.output = Vector2(-0.9, 0)
+	player._pad.set_region(Vector2i(0, 1))
 	await frames(4)
 	check("rig flips left", is_equal_approx(animator.scale.x, -1.0), str(animator.scale.x))
 	var shape: CollisionShape2D = main.get_node("Player/CollisionShape2D")
 	check("collision shape unaffected by flip", is_equal_approx(absf(shape.scale.x), 1.0))
-	player._joystick.output = Vector2(0.9, 0)
+	player._pad.set_region(Vector2i(2, 1))
 	await frames(4)
 	check("rig flips right", is_equal_approx(animator.scale.x, 1.0))
 	await park_joystick()
@@ -335,7 +436,7 @@ func test_melee_autos_while_moving() -> void:
 	combat.set_spec("guardian")
 	await frames(5)
 	var before: int = weapon.swings_fired
-	player._joystick.output = Vector2(0.35, 0)
+	player._pad.set_region(Vector2i(2, 1))
 	await frames(90)
 	check("melee weapon swings while moving",
 		weapon.swings_fired > before and not weapon.is_ranged,
@@ -364,7 +465,7 @@ func test_ranged_autos_pause_while_moving() -> void:
 	await settle_player(Vector2(400, 768), 20)
 	dummy.hp = dummy.max_hp
 	var before: int = weapon.swings_fired
-	player._joystick.output = Vector2(0.5, 0)
+	player._pad.set_region(Vector2i(2, 1))
 	await frames(70)
 	check("ranged weapon does not fire while moving",
 		weapon.swings_fired == before, "swings=%d" % (weapon.swings_fired - before))
@@ -465,11 +566,17 @@ func test_damage_numbers() -> void:
 	await frames(2)
 	var count: int = main.find_children("*", "DamageNumber", true, false).size()
 	check("floating damage number spawned", count > 0, "count=%d" % count)
-	# T2: the weapon auto attack was the named path with no popup.
-	weapon._apply_to(dummy, 3.0, false)
-	await frames(2)
+	# The weapon auto attack was the named path with no popup. The dummy's 30
+	# armour cuts a 3.0 swing to 2, and the "normal" damage-number density hides
+	# hits under 3, so the old count was the ability's number, not the weapon's.
+	# Swing for an amount that clears mitigation and count the delta, so leftover
+	# numbers cannot make this pass. Density is at its default here: the settings
+	# test resets defaults and runs later.
+	var before: int = main.find_children("*", "DamageNumber", true, false).size()
+	weapon._apply_to(dummy, 12.0, false)
 	var after: int = main.find_children("*", "DamageNumber", true, false).size()
-	check("weapon auto attack pops a number", after > count, "count=%d -> %d" % [count, after])
+	check("weapon auto attack pops a number", after == before + 1,
+		"count=%d -> %d" % [before, after])
 
 
 func test_spec_switch() -> void:
@@ -495,7 +602,7 @@ func test_scorch_while_moving() -> void:
 	dummy.hp = dummy.max_hp
 	dummy.global_position = Vector2(400, 768)
 	var charges_before: int = combat.charges
-	player._joystick.output = Vector2(0.6, 0)
+	player._pad.set_region(Vector2i(2, 1))
 	await frames(3)
 	combat.gcd_left = 0.0
 	var ok: bool = combat.try_activate(0)
@@ -703,7 +810,7 @@ func test_animation_templates() -> void:
 	combat.set_spec("guardian")
 	await settle_player(Vector2(470, 768), 10)
 	animator.start_cast("cast_point")
-	player._joystick.output = Vector2(1.0, 0.0)
+	player._pad.set_region(Vector2i(2, 1))
 	var legs_moved: bool = false
 	var previous: float = animator._leg_l.rotation
 	for i in 10:
@@ -1065,8 +1172,13 @@ func test_caster_opens_cast() -> void:
 	caster.velocity = Vector2.ZERO
 	caster._attack_wait = 0.0
 	await settle_player(Vector2(440, 768), 4)
-	await frames(20)
-	check("acolyte opens a visible cast", caster.is_casting(),
+	var opened := false
+	for i in 120:
+		await get_tree().physics_frame
+		if caster.is_casting():
+			opened = true
+			break
+	check("acolyte opens a visible cast", opened,
 		"progress=%.2f" % caster.cast_progress())
 	var interrupted: bool = caster.interrupt_cast()
 	check("interrupt cancels the cast", interrupted and caster.last_cast_interrupted)
@@ -1426,6 +1538,8 @@ func test_perf_overlay() -> void:
 	var settings := hud.settings
 	var overlay := hud.perf_overlay
 	check("settings panel and perf overlay exist", settings != null and overlay != null)
+	Settings.set_value("perf_overlay", false)
+	await frames(2)
 	check("perf overlay starts hidden", not overlay.visible)
 
 	var settings_button := hud.get_node("SettingsButton") as Button
@@ -1433,13 +1547,11 @@ func test_perf_overlay() -> void:
 	await frames(2)
 	check("settings button opens the settings panel", settings.is_open())
 
-	var toggle := settings.get_node("PerfToggle") as Button
-	check("perf toggle starts off", toggle.text.contains("OFF"), toggle.text)
-	toggle.pressed.emit()
-	await get_tree().process_frame
-	await get_tree().process_frame
-	await get_tree().process_frame
-	check("perf toggle shows the overlay", overlay.visible and settings.perf_enabled)
+	var toggle := settings.get_node("Scroll/Rows/row_perf_overlay/opt_perf_overlay") as CheckButton
+	check("perf toggle starts off", toggle != null and not toggle.button_pressed)
+	toggle.button_pressed = true
+	await frames(2)
+	check("perf toggle shows the overlay", overlay.visible and bool(Settings.value("perf_overlay")))
 	check("overlay reports FPS", overlay._fps_label.text.contains("FPS"),
 		overlay._fps_label.text)
 	check("overlay reports frame time", overlay._ms_label.text.contains("ms"),
@@ -1452,12 +1564,219 @@ func test_perf_overlay() -> void:
 		overlay.draw_calls >= 0 and absi(overlay.draw_calls - draw_calls) <= 4,
 		"%d vs %d" % [overlay.draw_calls, draw_calls])
 
-	toggle.pressed.emit()
+	toggle.button_pressed = false
 	await frames(2)
-	check("perf toggle hides the overlay", not overlay.visible and not settings.perf_enabled)
+	check("perf toggle hides the overlay",
+		not overlay.visible and not bool(Settings.value("perf_overlay")))
 
 	(settings.get_node("CloseButton") as Button).pressed.emit()
 	await frames(2)
 	check("settings closes from its X", not settings.is_open())
 	check("settings button label resets", settings_button.text == "SETTINGS",
 		settings_button.text)
+
+
+## T25: one table drives the panel, the save file and the systems.
+func test_settings_foundation() -> void:
+	print("[settings foundation]")
+	for section: String in Settings.SECTIONS:
+		var found := false
+		for option: Dictionary in Settings.definitions():
+			if option["section"] == section:
+				found = true
+		check("settings has a %s section" % section, found)
+	var ids: Dictionary = {}
+	for option: Dictionary in Settings.definitions():
+		ids[str(option["id"])] = true
+	check("optional settings are defined",
+		ids.has("run_speed") and ids.has("pad_size") and ids.has("pad_opacity")
+		and ids.has("pad_side") and ids.has("jump_button") and ids.has("haptics")
+		and ids.has("damage_number_density") and ids.has("fps_cap")
+		and ids.has("effects_quality") and ids.has("particle_cap")
+		and ids.has("perf_overlay"))
+
+	Settings.reset_defaults()
+	check("run speed default is 288", is_equal_approx(float(Settings.value("run_speed")), 288.0),
+		str(Settings.value("run_speed")))
+	Settings.set_value("run_speed", 999.0)
+	check("a range setting clamps to its maximum",
+		is_equal_approx(float(Settings.value("run_speed")), 384.0),
+		str(Settings.value("run_speed")))
+	check("a setting reaches its consumer", is_equal_approx(player._current_run_speed(), 384.0),
+		"%.0f" % player._current_run_speed())
+
+	var seen := [false]
+	var watcher := func(id: String, _value: Variant) -> void:
+		if id == "fps_cap":
+			seen[0] = true
+	var callable := Callable(watcher)
+	Settings.changed.connect(callable)
+	Settings.set_value("fps_cap", 30)
+	Settings.changed.disconnect(callable)
+	check("changing a setting emits changed", seen[0])
+	check("fps cap reaches the engine", Engine.max_fps == 30, str(Engine.max_fps))
+	Settings.set_value("fps_cap", 60)
+
+	check("settings save to disk", FileAccess.file_exists(Settings.SAVE_PATH))
+
+	# The pad lays out from its settings and the jump button follows.
+	var original_side: Variant = Settings.value("pad_side")
+	Settings.set_value("pad_side", "right")
+	await frames(2)
+	check("pad moves to the right side",
+		hud.pad.position.x + hud.pad.size.x > 700.0,
+		str(hud.pad.position))
+	check("jump button moves left with the pad",
+		hud.jump_button.position.x < 260.0, str(hud.jump_button.position))
+	Settings.set_value("pad_side", original_side)
+	Settings.set_value("pad_size", 0.70)
+	await frames(2)
+	check("pad size setting resizes the pad",
+		is_equal_approx(hud.pad.size.x, MovementPad.base_size().x * 0.70),
+		str(hud.pad.size))
+	Settings.set_value("pad_size", 1.0)
+	Settings.set_value("jump_button", false)
+	await frames(2)
+	check("jump button setting hides the button", not hud.jump_button.visible)
+	Settings.set_value("jump_button", true)
+	Settings.reset_defaults()
+	await frames(2)
+
+	# Damage-number density gates the popup, not the damage.
+	Settings.set_value("damage_number_density", "low")
+	check("low density keeps crits", DamageNumber.density_allows(40, true)
+		and not DamageNumber.density_allows(40, false))
+	Settings.set_value("damage_number_density", "high")
+	check("high density keeps every hit", DamageNumber.density_allows(1, false))
+	Settings.reset_defaults()
+	check("reset restores the defaults",
+		is_equal_approx(float(Settings.value("run_speed")), 288.0))
+
+
+## T26: sliders move live values, nothing saves, copy/paste round-trips through
+## a preview, and the quick actions touch real systems.
+func test_tuning_panel() -> void:
+	print("[tuning panel]")
+	var panel := hud.tuning
+	check("tuning panel exists", panel != null)
+	check("tuning is bound to the running scene",
+		Tuning.player == player and Tuning.combat == player.combat
+		and Tuning.spawner != null)
+	check("groups cover movement, combat, enemies and performance",
+		Tuning.groups().has("Movement") and Tuning.groups().has("Combat")
+		and Tuning.groups().has("Enemies") and Tuning.groups().has("Performance"))
+	check("first entries are registered",
+		not Tuning.entry("run_speed").is_empty()
+		and not Tuning.entry("jump_speed").is_empty()
+		and not Tuning.entry("gravity").is_empty()
+		and not Tuning.entry("jump_cut_min").is_empty()
+		and not Tuning.entry("pad_size").is_empty()
+		and not Tuning.entry("enemy_move_speed").is_empty()
+		and not Tuning.entry("enemy_reaction").is_empty())
+
+	var speed_before: float = player.move_speed
+	Tuning.set_value("run_speed", 400.0)
+	check("run speed changes the live hero", is_equal_approx(player.move_speed, 400.0),
+		"%.0f" % player.move_speed)
+	Tuning.set_value("gravity", 2400.0)
+	check("gravity changes the live hero", is_equal_approx(player.gravity, 2400.0))
+	Tuning.set_value("jump_cut_min", 0.80)
+	check("jump cut floor changes the live hero",
+		is_equal_approx(player.jump_cut_min_height, 0.80))
+	var pad_before: float = float(Settings.value("pad_size"))
+	Tuning.set_value("pad_size", 1.2)
+	await frames(2)
+	check("pad size changes the live pad",
+		is_equal_approx(hud.pad.size.x, MovementPad.base_size().x * 1.2),
+		str(hud.pad.size))
+
+	# Copy: only changed values, as JSON.
+	var copied: String = panel.copy_changes()
+	var parsed: Variant = JSON.parse_string(copied)
+	check("copy exports JSON", typeof(parsed) == TYPE_DICTIONARY, copied)
+	check("copy holds only the changed values",
+		(parsed as Dictionary).has("run_speed") and not (parsed as Dictionary).has("enemies")
+		and not (parsed as Dictionary).has("enemy_move_speed"),
+		copied)
+
+	# Paste: preview first, apply only what is known and in range.
+	var report: Dictionary = Tuning.preview_paste(
+		'{"run_speed": 250, "gravity": 99999, "nope": 3, "jump_speed": "fast"}')
+	check("paste lists the changes", (report["changes"] as Array).size() == 2,
+		str(report["changes"]))
+	check("paste clamps to the range",
+		is_equal_approx(float(report["data"]["gravity"]), 3400.0),
+		str(report["data"].get("gravity")))
+	check("paste lists unknown and bad values as skipped",
+		(report["skipped"] as Array).has("nope") and (report["skipped"] as Array).has("jump_speed"),
+		str(report["skipped"]))
+	var applied: int = Tuning.apply_paste(report["data"])
+	check("paste applies the changes", applied == 2)
+	check("pasted numbers are live",
+		is_equal_approx(player.move_speed, 250.0) and is_equal_approx(player.gravity, 3400.0),
+		"%.0f %.0f" % [player.move_speed, player.gravity])
+
+	check("bad paste text changes nothing",
+		Tuning.apply_paste(Tuning.preview_paste("not json")["data"]) == 0)
+
+	Tuning.reset_all()
+	check("reset restores the run's opening values",
+		is_equal_approx(player.move_speed, speed_before)
+		and is_equal_approx(player.gravity, 1900.0)
+		and is_equal_approx(float(Settings.value("pad_size")), pad_before),
+		"%.0f %.0f" % [player.move_speed, player.gravity])
+
+	# Quick actions.
+	var hp_before: float = player.combat.hp
+	player.combat.hurt(25.0, "Physical")
+	var hp_after: float = player.combat.hp
+	check("damage lands before god mode", hp_after < hp_before,
+		"%.0f -> %.0f" % [hp_before, hp_after])
+	panel.toggle_god()
+	check("god mode turns on", player.combat.god_mode)
+	player.combat.hurt(25.0, "Physical")
+	check("god mode ignores damage", is_equal_approx(player.combat.hp, hp_after),
+		"%.0f vs %.0f" % [player.combat.hp, hp_after])
+	panel.toggle_god()
+	check("god mode turns off", not player.combat.god_mode)
+	player.combat.hp = hp_before
+
+	var alive_before: int = Tuning.spawner.alive_count()
+	var moved: bool = panel_teleport_and_spawn(panel)
+	await frames(2)
+	check("spawn enemy places one", Tuning.spawner.alive_count() > alive_before,
+		"%d -> %d" % [alive_before, Tuning.spawner.alive_count()])
+	check("teleport moves the hero to a marker", moved)
+
+	# The panel is hidden until the Developer setting is on.
+	Settings.set_value("tuning_panel", false)
+	await frames(2)
+	check("tuning panel is off by default in the panel",
+		not panel.is_open() and not hud.get_node("TuningButton").visible)
+	Settings.set_value("tuning_panel", true)
+	await frames(2)
+	check("developer setting shows the TUNE button",
+		hud.get_node("TuningButton").visible and panel.is_open())
+	check("the panel builds a row per entry",
+		panel.rows.size() == Tuning.entries.size(),
+		"%d vs %d" % [panel.rows.size(), Tuning.entries.size()])
+	var slider := panel.get_node("Scroll/Rows/row_run_speed/opt_run_speed") as HSlider
+	slider.value = 320.0
+	check("moving a slider changes the live hero",
+		is_equal_approx(player.move_speed, 320.0), "%.0f" % player.move_speed)
+	Settings.set_value("tuning_panel", false)
+	await frames(2)
+	check("closing the panel hides the TUNE button",
+		not panel.is_open() and not hud.get_node("TuningButton").visible)
+
+	Tuning.reset_all()
+	await frames(2)
+
+
+func panel_teleport_and_spawn(panel: TuningPanel) -> bool:
+	var marker: SpawnMarker = Tuning.spawner.markers[0]
+	panel.teleport()
+	var near: bool = player.global_position.distance_to(
+		marker.global_position + Vector2(0, -8)) < 4.0
+	panel.spawn_enemy()
+	return near

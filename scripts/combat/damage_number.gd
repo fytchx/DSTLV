@@ -49,3 +49,14 @@ func _process(delta: float) -> void:
 	modulate.a = 1.0 - smoothstep(0.55, 1.0, clampf(_age / LIFETIME, 0.0, 1.0))
 	if _age >= LIFETIME:
 		queue_free()
+
+## Damage-number density setting: low shows crits only, normal hides chip
+## damage under 3, high shows every hit.
+static func density_allows(amount: int, crit: bool) -> bool:
+	match str(Settings.value("damage_number_density")):
+		"low":
+			return crit
+		"high":
+			return true
+		_:
+			return crit or amount >= 3

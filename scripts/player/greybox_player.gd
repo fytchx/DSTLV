@@ -1,27 +1,38 @@
 class_name GreyboxPlayer
 extends CharacterBody2D
-## Direct-control platformer body: floating joystick or keyboard for the
-## horizontal axis, gravity + jump (button, Space, or joystick pushed up), and
-## one-way platform drop-through (joystick down or S/Down).
+## Direct-control platformer body: the eight-way pad or keyboard for movement,
+## gravity + jump (pad up, JUMP button or Space), and one-way platform
+## drop-through (pad down or S/Down).
 ##
-## Combat lives in the sibling `Combat` node; this script owns movement only.
+## The pad is digital, so movement starts and stops at full speed. A jump is
+## full height; letting go of it early trims the rise but never below 60% of a
+## full jump. Combat lives in the sibling `Combat` node; this script owns
+## movement only.
 
-## Joystick must cross these thresholds for the vertical gestures to fire.
-const JOY_JUMP_THRESHOLD := -0.60
-const JOY_DROP_THRESHOLD := 0.65
+## Cells are pressed for one physics frame, so a press just before landing
+## still fires: the buffer and coyote window are both 0.10 s.
+const JUMP_BUFFER_TIME := 0.10
+const COYOTE_TIME := 0.10
 const DROP_THROUGH_TIME := 0.20
 const DROP_NUDGE := 2.0
+## Digital input: full speed in about three frames, and a hard stop on release.
+const PAD_ACCEL := 6000.0
+const PAD_FRICTION := 6000.0
 
-@export var joystick_path: NodePath
+const KEYBOARD_ACCEL := 4000.0
+const KEYBOARD_FRICTION := 4000.0
+
+@export var pad_path: NodePath
 @export var jump_button_path: NodePath
 
 @export_group("Feel")
-@export var move_speed: float = 320.0
-@export var ground_acceleration: float = 2400.0
-@export var air_acceleration: float = 1400.0
-@export var ground_friction: float = 3000.0
+## Run speed. Seeded from Settings at ready; the tuning panel moves the live
+## value, so a slider drag is felt straight away and never saved.
+@export var move_speed: float = 288.0
 @export var gravity: float = 1900.0
 @export var jump_velocity: float = -740.0
+## Smallest share of a full jump a released jump may keep (0.60 = 60%).
+@export var jump_cut_min_height: float = 0.60
 
 var facing: int = 1
 var movement_locked: bool = false
@@ -29,12 +40,15 @@ var drop_through_active: bool = false
 var dash_left: float = 0.0
 var dash_speed: float = 0.0
 
-var _joystick: FloatingJoystick
+var _pad: MovementPad
 var _jump_button: Button
 var _jump_pressed: bool = false
+var _button_held: bool = false
 var _drop_timer: float = 0.0
-var _joy_jump_latch: bool = false
-var _joy_drop_latch: bool = false
+var _drop_latch: bool = false
+var _coyote: float = 0.0
+var _jump_buffer: float = 0.0
+var _jumping: bool = false
 
 @onready var rig: ProceduralAnimator = $Rig
 @onready var combat: PlayerCombat = $Combat
@@ -43,10 +57,11 @@ var _joy_drop_latch: bool = false
 
 func _ready() -> void:
 	add_to_group("player")
-	_joystick = get_node_or_null(joystick_path) as FloatingJoystick
+	move_speed = float(Settings.value("run_speed"))
+	Settings.changed.connect(_on_setting_changed)
+	_pad = get_node_or_null(pad_path) as MovementPad
 	_jump_button = get_node_or_null(jump_button_path) as Button
-	if _jump_button:
-		_jump_button.pressed.connect(_on_jump_button_pressed)
+	_wire_button()
 	combat.setup(self, rig)
 	if inventory != null:
 		inventory.setup(combat)
@@ -54,26 +69,60 @@ func _ready() -> void:
 
 ## The HUD lives in a sibling CanvasLayer, so it hands the controls over once
 ## the whole scene is ready instead of relying on a cross-tree NodePath.
-func bind_controls(joystick: FloatingJoystick, jump: Button) -> void:
-	_joystick = joystick
+func bind_controls(pad: MovementPad, jump: Button) -> void:
+	_pad = pad
 	_jump_button = jump
-	if _jump_button and not _jump_button.pressed.is_connected(_on_jump_button_pressed):
-		_jump_button.pressed.connect(_on_jump_button_pressed)
+	_wire_button()
+
+
+func _wire_button() -> void:
+	if _jump_button == null:
+		return
+	if not _jump_button.button_down.is_connected(_on_jump_button_down):
+		_jump_button.button_down.connect(_on_jump_button_down)
+	if not _jump_button.button_up.is_connected(_on_jump_button_up):
+		_jump_button.button_up.connect(_on_jump_button_up)
 
 
 func request_jump() -> void:
 	_jump_pressed = true
 
 
-func _on_jump_button_pressed() -> void:
+## The JUMP button is a held input like the pad's up cell.
+func press_jump() -> void:
+	_on_jump_button_down()
+
+
+func release_jump() -> void:
+	_on_jump_button_up()
+
+
+func _on_jump_button_down() -> void:
+	_button_held = true
 	_jump_pressed = true
 
 
-## Raw joystick vector (zero when the thumb is not on the pad).
-func joystick_output() -> Vector2:
-	if _joystick == null:
-		return Vector2.ZERO
-	return _joystick.output
+func _on_jump_button_up() -> void:
+	_button_held = false
+
+
+## Current horizontal intent: the pad's full-speed axis, else keyboard.
+func pad_axis() -> int:
+	if _pad != null and _pad.axis != 0:
+		return _pad.axis
+	return 0
+
+
+func _movement_input() -> float:
+	var axis: int = pad_axis()
+	if axis != 0:
+		return float(axis)
+	return Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
+
+
+func _jump_held() -> bool:
+	return ((_pad != null and _pad.jump_held) or _button_held
+		or Input.is_action_pressed("jump"))
 
 
 func _physics_process(delta: float) -> void:
@@ -84,57 +133,104 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
-	var input: Vector2 = _movement_input()
-	var joy: Vector2 = joystick_output()
+	var input: float = _movement_input()
 	var on_floor: bool = is_on_floor()
-	var accel: float = ground_acceleration if on_floor else air_acceleration
+	var digital: bool = pad_axis() != 0
+	var accel: float = PAD_ACCEL if digital else KEYBOARD_ACCEL
+	var friction: float = PAD_FRICTION if digital else KEYBOARD_FRICTION
 
 	if movement_locked:
-		velocity.x = move_toward(velocity.x, 0.0, ground_friction * 1.6 * delta)
-	elif absf(input.x) > 0.01:
-		velocity.x = move_toward(velocity.x, input.x * move_speed, accel * delta)
-		facing = 1 if input.x > 0.0 else -1
+		velocity.x = move_toward(velocity.x, 0.0, friction * 1.6 * delta)
+	elif absf(input) > 0.01:
+		velocity.x = move_toward(velocity.x, input * _current_run_speed(), accel * delta)
+		facing = 1 if input > 0.0 else -1
 	elif on_floor:
-		velocity.x = move_toward(velocity.x, 0.0, ground_friction * delta)
+		velocity.x = move_toward(velocity.x, 0.0, PAD_FRICTION * delta)
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, KEYBOARD_FRICTION * 0.25 * delta)
 
 	_update_facing_visual()
 
 	if not on_floor:
 		velocity.y += gravity * delta
 
-	if _wants_jump(joy) and on_floor:
-		velocity.y = jump_velocity
+	_tick_coyote(on_floor, delta)
+	_read_jump_input(delta)
+	_try_jump()
+	_cut_jump()
 
-	if _wants_drop(joy) and on_floor and not drop_through_active:
+	if _wants_drop() and on_floor and not drop_through_active:
 		start_drop_through()
 
 	_tick_drop_through(delta)
 	move_and_slide()
 
 
-## Vertical joystick gesture: pushed up past -0.60 while grounded.
-func _wants_jump(joy: Vector2) -> bool:
-	var jump: bool = false
-	if joy.y <= JOY_JUMP_THRESHOLD and is_on_floor():
-		if not _joy_jump_latch:
-			_joy_jump_latch = true
-			jump = true
-	elif joy.y > -0.30:
-		_joy_jump_latch = false
-	if _consume_jump():
-		jump = true
-	return jump
+func _current_run_speed() -> float:
+	return move_speed
 
 
-## Vertical joystick gesture: pushed down past 0.65 while grounded, or S/Down.
-func _wants_drop(joy: Vector2) -> bool:
-	var pressed: bool = Input.is_action_pressed("move_down")
-	if joy.y >= JOY_DROP_THRESHOLD or pressed:
-		if not _joy_drop_latch:
-			_joy_drop_latch = true
+func _on_setting_changed(id: String, changed_value: Variant) -> void:
+	if id == "run_speed":
+		move_speed = float(changed_value)
+
+
+func _tick_coyote(on_floor: bool, delta: float) -> void:
+	if on_floor and velocity.y >= 0.0:
+		_coyote = COYOTE_TIME
+		_jumping = false
+	else:
+		_coyote = maxf(0.0, _coyote - delta)
+
+
+## Everything that can start a jump feeds the buffer, so a press in the last
+## 0.10 s of a fall still jumps the moment the feet touch down.
+func _read_jump_input(delta: float) -> void:
+	var pressed: bool = _jump_pressed or Input.is_action_just_pressed("jump")
+	if _pad != null:
+		pressed = pressed or _pad.jump_pressed
+		_pad.consume_jump()
+	_jump_pressed = false
+	if pressed:
+		_jump_buffer = JUMP_BUFFER_TIME
+	_jump_buffer = maxf(0.0, _jump_buffer - delta)
+
+
+func _try_jump() -> void:
+	if _jump_buffer <= 0.0 or _coyote <= 0.0:
+		return
+	velocity.y = jump_velocity
+	_jump_buffer = 0.0
+	_coyote = 0.0
+	_jumping = true
+
+
+## Letting go of a held jump while still rising trims it to the 60% floor.
+## The button and the pad feed the same "held", so releasing one while the
+## other is down cuts nothing.
+func _cut_jump() -> void:
+	if not _jumping or _jump_held():
+		return
+	if velocity.y >= 0.0:
+		_jumping = false
+		return
+	var floor_speed: float = absf(jump_velocity) * sqrt(jump_cut_min_height)
+	if velocity.y < -floor_speed:
+		velocity.y = -floor_speed
+
+
+## Down cell or S/Down, edge-triggered.
+func _wants_drop() -> bool:
+	var down: bool = Input.is_action_pressed("move_down")
+	if _pad != null:
+		down = down or _pad.drop_pressed
+		_pad.consume_drop()
+	if down:
+		if not _drop_latch:
+			_drop_latch = true
 			return true
-	elif joy.y < 0.35 and not pressed:
-		_joy_drop_latch = false
+	else:
+		_drop_latch = false
 	return false
 
 
@@ -164,22 +260,6 @@ func _update_facing_visual() -> void:
 	if is_equal_approx(rig.scale.x, target_scale):
 		return
 	rig.scale.x = target_scale
-
-
-func _movement_input() -> Vector2:
-	if _joystick and _joystick.output != Vector2.ZERO:
-		return _joystick.output
-	var keyboard: Vector2 = Vector2(
-		Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
-		Input.get_action_strength("move_down") - Input.get_action_strength("move_up")
-	)
-	return keyboard.limit_length(1.0)
-
-
-func _consume_jump() -> bool:
-	var requested: bool = _jump_pressed or Input.is_action_just_pressed("jump")
-	_jump_pressed = false
-	return requested
 
 
 ## Called by the training dummy or any future enemy.

@@ -6,14 +6,16 @@ extends Control
 ## UITokens, so the HUD never becomes a second source of truth.
 
 const CONSOLE_TOP := 832.0
-const JOYSTICK_RECT := Rect2(0, 940, 300, 336)
+const PAD_MARGIN := Vector2(16, 16)
 const JUMP_RECT := Rect2(300, 1150, 96, 96)
+const JUMP_RECT_MIRRORED := Rect2(216, 1150, 96, 96)
 const HOTBAR_ORIGIN := Vector2(404, 940)
 const SPEC_BUTTON_RECT := Rect2(16, 840, 176, 64)
 const AUTO_BUTTON_RECT := Rect2(200, 840, 112, 64)
 const PASSIVES_BUTTON_RECT := Rect2(320, 840, 112, 64)
 const BAG_BUTTON_RECT := Rect2(440, 840, 140, 64)
 const SETTINGS_BUTTON_RECT := Rect2(588, 840, 116, 64)
+const TUNING_BUTTON_RECT := Rect2(460, 840, 116, 64)
 const TOAST_RECT := Rect2(120, 556, 480, 44)
 const PASSIVES_PANEL_RECT := Rect2(60, 250, 600, 500)
 const BAG_PANEL_POS := Vector2(12, 500)
@@ -21,10 +23,12 @@ const BAG_PANEL_POS := Vector2(12, 500)
 var player: GreyboxPlayer
 var combat: PlayerCombat
 var hotbar: StaircaseHotbar
-var joystick: FloatingJoystick
+var pad: MovementPad
 var jump_button: Button
 var bag: BagOverlay
 var settings: SettingsOverlay
+var tuning: TuningPanel
+var _tuning_button: Button
 var perf_overlay: PerfOverlay
 
 var _spec_button: Button
@@ -52,7 +56,7 @@ func bind(target: GreyboxPlayer) -> void:
 	hotbar.slot_pressed.connect(_on_slot_pressed)
 	combat.spec_changed.connect(_on_spec_changed)
 	combat.ability_failed.connect(_on_ability_failed)
-	target.bind_controls(joystick, jump_button)
+	target.bind_controls(pad, jump_button)
 	if bag != null and target.inventory != null:
 		bag.bind(target.inventory, combat)
 	_on_spec_changed(combat.spec)
@@ -62,10 +66,11 @@ func bind(target: GreyboxPlayer) -> void:
 # --- Construction -----------------------------------------------------------
 
 func _build_console() -> void:
-	joystick = preload("res://scenes/ui/floating_joystick.tscn").instantiate() as FloatingJoystick
-	joystick.position = JOYSTICK_RECT.position
-	joystick.size = JOYSTICK_RECT.size
-	add_child(joystick)
+	pad = MovementPad.new()
+	pad.name = "MovementPad"
+	pad.add_to_group("joystick_blockers")
+	add_child(pad)
+	layout_pad()
 
 	hotbar = preload("res://scenes/ui/staircase_hotbar.tscn").instantiate() as StaircaseHotbar
 	hotbar.position = HOTBAR_ORIGIN
@@ -74,7 +79,6 @@ func _build_console() -> void:
 	jump_button = _make_button("JUMP", JUMP_RECT, 20)
 	jump_button.name = "JumpButton"
 	jump_button.add_to_group("joystick_blockers")
-	jump_button.pressed.connect(_on_jump_pressed)
 
 	_spec_button = _make_button("GUARDIAN", SPEC_BUTTON_RECT, 20)
 	_spec_button.name = "SpecButton"
@@ -95,6 +99,10 @@ func _build_console() -> void:
 	_settings_button = _make_button("SETTINGS", SETTINGS_BUTTON_RECT, 13)
 	_settings_button.name = "SettingsButton"
 	_settings_button.pressed.connect(_on_settings_pressed)
+
+	_tuning_button = _make_button("TUNE", TUNING_BUTTON_RECT, 13)
+	_tuning_button.name = "TuningButton"
+	_tuning_button.pressed.connect(_on_tuning_pressed)
 
 	_toast = _make_label("", TOAST_RECT, UITokens.FONT_BODY, UITokens.ACCENT)
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -129,13 +137,65 @@ func _build_console() -> void:
 	settings.name = "SettingsOverlay"
 	settings.position = Vector2(60, 300)
 	settings.z_index = 60
-	settings.perf_overlay_toggled.connect(_on_perf_overlay_toggled)
 	settings.visibility_changed.connect(_on_settings_visibility_changed)
 	add_child(settings)
 
+	Settings.changed.connect(_on_setting_changed)
+	_on_setting_changed("perf_overlay", Settings.value("perf_overlay"))
+
+	tuning = TuningPanel.new()
+	tuning.name = "TuningPanel"
+	tuning.visibility_changed.connect(_on_tuning_visibility_changed)
+	add_child(tuning)
+	_tuning_button.visible = bool(Settings.value("tuning_panel"))
+	tuning.set_open(bool(Settings.value("tuning_panel")))
+
+
+## Pad size, opacity, side and the jump button follow their settings live.
+func layout_pad() -> void:
+	if pad == null:
+		return
+	var pad_size: Vector2 = MovementPad.base_size() * float(Settings.value("pad_size"))
+	pad.size = pad_size
+	var right_side: bool = str(Settings.value("pad_side")) == "right"
+	pad.position = Vector2(720.0 - pad_size.x - PAD_MARGIN.x, 1280.0 - pad_size.y - PAD_MARGIN.y) \
+		if right_side else Vector2(PAD_MARGIN.x, 1280.0 - pad_size.y - PAD_MARGIN.y)
+	pad.queue_redraw()
+	if jump_button != null:
+		var rect: Rect2 = JUMP_RECT if not right_side else JUMP_RECT_MIRRORED
+		jump_button.position = rect.position
+		jump_button.size = rect.size
+		jump_button.visible = bool(Settings.value("jump_button"))
+
+
+func _on_setting_changed(id: String, changed_value: Variant) -> void:
+	match id:
+		"pad_size", "pad_side", "jump_button":
+			layout_pad()
+		"perf_overlay":
+			if perf_overlay != null:
+				perf_overlay.visible = bool(changed_value)
+		"tuning_panel":
+			if _tuning_button != null:
+				_tuning_button.visible = bool(changed_value)
+			if tuning != null and tuning.is_open() != bool(changed_value):
+				tuning.set_open(bool(changed_value))
+		_:
+			pass
+
+
+func _on_tuning_pressed() -> void:
+	if tuning != null:
+		tuning.toggle()
+
+
+func _on_tuning_visibility_changed() -> void:
+	if _tuning_button != null:
+		_tuning_button.text = "TUNE" if not tuning.is_open() else "TUNE ON"
+
 
 func _build_vitals_labels() -> void:
-	var hint := _make_label("PUSH UP TO JUMP  ·  DOWN TO DROP", Rect2(16, 908, 360, 20),
+	var hint := _make_label("PAD: SLIDE TO STRAFE  ·  UP TO JUMP  ·  DOWN TO DROP", Rect2(16, 908, 560, 20),
 		UITokens.FONT_MICRO, UITokens.TEXT_MUTED)
 	hint.name = "ControlHint"
 
@@ -192,6 +252,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_bag_pressed()
 	elif key == KEY_O:
 		_on_settings_pressed()
+	elif key == KEY_K and _tuning_button.visible:
+		_on_tuning_pressed()
+	elif key == KEY_ESCAPE and tuning != null and tuning.is_open():
+		tuning.set_open(false)
 	elif key == KEY_ESCAPE and settings != null and settings.is_open():
 		settings.set_open(false)
 	elif key == KEY_ESCAPE and bag != null and bag.is_open():
@@ -203,11 +267,6 @@ func _on_slot_pressed(index: int) -> void:
 		return
 	if not combat.try_activate(index):
 		hotbar.flash_slot(index)
-
-
-func _on_jump_pressed() -> void:
-	if player != null:
-		player.request_jump()
 
 
 func _on_spec_pressed() -> void:
@@ -260,11 +319,6 @@ func _on_settings_pressed() -> void:
 		_settings_button.text = "CLOSE"
 	else:
 		_settings_button.text = "SETTINGS"
-
-
-func _on_perf_overlay_toggled(enabled: bool) -> void:
-	if perf_overlay != null:
-		perf_overlay.visible = enabled
 
 
 func _on_settings_visibility_changed() -> void:

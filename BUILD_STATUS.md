@@ -7,9 +7,14 @@ T2-T29 added: enemies pause on first sight (`aggro_notice`), gear is a cosmetic 
 
 Batch B so far: T12 animation templates, T13 Guardian kit (Heroic Strike, Cleave, Slam, Charge with two charges that lands on any ledge height), T22 character strip (cast bar on the hero below the waistline, ramp pips and meter, ability-ready flash, resource-full pulse, and a Combat audio bus with five silent cue placeholders).
 
+Batch A2: T25 settings foundation (scrolling Controls/Interface/Performance/Developer screen built from one table, saved between sessions, every switch wired to a real consumer) and T32 movement pad (8-way digital pad replaces the joystick; instant full speed, slide to strafe, up jumps and holds full height, release floors at 60%, down drops through ledges, 0.10 s buffer and coyote, optional JUMP button).
+
+T26 tuning panel: a Developer setting shows a TUNE button (or K) that opens a live panel — sliders for run speed, jump speed, gravity, jump cut floor, pad size, enemy move speed and reaction, max live enemies and every ability cooldown and cost. Changes last for the session only; Copy puts the changed values on the clipboard as JSON, Paste shows the diff before applying, Reset all returns to the opening values, and quick buttons spawn an enemy, teleport to a marker and toggle god mode.
+
 ## Run and test
 - Import: `godot --headless --path . --import`
-- Tests: `godot --headless --path . res://tests/run_tests.tscn` (229 checks, all passing at last run)
+- Tests: `godot --headless --path . res://tests/run_tests.tscn` (284 checks, all passing at last run)
+- The CI red "weapon auto attack pops a number" was not timing: the dummy's 30 armour cuts a 3.0 swing to 2 and the normal damage-number density hides hits under 3, so the check was counting the ability's number. The test now swings for 12 and asserts the number count grows by exactly one.
 - APK: GitHub, Actions tab, latest `Build` run, artifact `dstlv-debug-apk`.
 
 ## Install on your phone (T29)
@@ -39,7 +44,7 @@ The always-on console redraw cost about 2.4 redraws per frame from T24 on, and n
 On the phone: SETTINGS → PERFORMANCE OVERLAY: ON, fight one wave, and report FPS, draw calls and `fx / nodes`. Target is a stable 60 FPS.
 
 ## Undone in this build
-Batch A's T25 (settings screen) and T18 (joystick cone jumps, variable height, buffer, coyote time) are reverted at the creator's request: the joystick jump felt broken on the phone and no setting changed it. T20 (on-screen targeting) stays. Jump is the pre-T18 path: JUMP button, Space, or a firm upward push, always full height. The settings screen is back to the T24 one-row panel with the performance overlay toggle. The two tasks are back in `docs/TASKS.md` as not done. T30's jump checks stay in the suite (full apex from every jump source, tap and flick never below 60%, fall equals plain gravity), so a future joystick rework cannot quietly bring the stub jump back.
+Batch A's T25 (settings screen) and T18 (joystick cone jumps, variable height, buffer, coyote time) were reverted after the Batch A build at the creator's request. Batch A2 rebuilt both: T25 is back as the scrolling settings screen driven by one table, and T32 replaces the joystick with the 8-way pad. The old `scripts/ui/floating_joystick.gd` and its scene are still in the tree but no longer used by the console.
 
 ## Next
-T14 (Pyromancer kit), then the rest of batch C. T21 (responsiveness) and the reverted T18/T25 stay queued for when the phone is in the loop. Chamber 1 gatekeeper and real class-spec armour art stay on the Later list.
+Queue lives at the top of `docs/TASKS.md`; finished tasks moved to `docs/TASKS_DONE.md` (T1 to T13, T20, T22, T24, T29, T30) so the live file stays short. Order: Batch A2 (T25 + T32, built and tested, waiting on the push), then T26, then T31 (architecture audit, read only), then art import T17 group by group, then batch C (T14, T27, T19) and batch D (T15, T16, T23, T28), then Ward select. T18 and T21 stay retired now that the pad replaced the joystick and T26 exposes the tuning values.

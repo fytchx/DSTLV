@@ -20,6 +20,7 @@ func _ready() -> void:
 	strip.bind(player.combat, cues)
 	player.combat.cast_completed.connect(_on_cast_completed)
 	player.combat.cast_interrupted.connect(_on_cast_interrupted)
+	Tuning.bind(player, $Spawner as EnemySpawner)
 
 
 func _on_cast_completed(_ability_name: String) -> void:

@@ -21,14 +21,43 @@ var _pools: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("vfx_layer")
+	Settings.changed.connect(_on_setting_changed)
 	_build_pool("impact", IMPACT_SCENE)
 	_build_pool("slash", SLASH_SCENE)
 	_build_pool("cast", CAST_SCENE)
 
 
+func _on_setting_changed(id: String, _value: Variant) -> void:
+	if id == "particle_cap":
+		_resize_pool("impact", IMPACT_SCENE)
+		_resize_pool("slash", SLASH_SCENE)
+		_resize_pool("cast", CAST_SCENE)
+
+
+## The particle cap is the total budget across all kinds, split by share.
+func _pool_size_for(kind: String) -> int:
+	var shares := {"impact": 0.5, "slash": 0.3, "cast": 0.2}
+	var cap: int = int(Settings.value("particle_cap"))
+	return maxi(1, int(round(cap * float(shares.get(kind, 0.25)))))
+
+
+func _resize_pool(kind: String, scene: PackedScene) -> void:
+	var pool: Array = _pools.get(kind, [])
+	var target: int = _pool_size_for(kind)
+	while pool.size() > target:
+		var node: Node2D = pool.pop_back()
+		node.queue_free()
+	while pool.size() < target:
+		var node: Node2D = scene.instantiate()
+		node.visible = false
+		add_child(node)
+		pool.append(node)
+	_pools[kind] = pool
+
+
 func _build_pool(kind: String, scene: PackedScene) -> void:
 	var pool: Array[Node2D] = []
-	for i in int(POOL_SIZES.get(kind, 4)):
+	for i in _pool_size_for(kind):
 		var node: Node2D = scene.instantiate()
 		node.visible = false
 		add_child(node)
@@ -40,6 +69,10 @@ func _build_pool(kind: String, scene: PackedScene) -> void:
 func play(kind: String, position: Vector2, tint: Color, facing: int = 1) -> void:
 	var pool: Array = _pools.get(kind, [])
 	if pool.is_empty():
+		return
+	if str(Settings.value("effects_quality")) == "low" and kind != "impact":
+		return
+	if live_count() >= int(Settings.value("particle_cap")):
 		return
 	var chosen: Node2D = null
 	for node: Node2D in pool:
