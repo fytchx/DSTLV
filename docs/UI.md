@@ -7,7 +7,10 @@
 
 The creator is still choosing between "full height with overlaid controls" and "slim console". The layout task must ask which before starting.
 
-## Movement pad (left), replaces the joystick
+## Movement (decision of 3 Dec: joystick is the default again, pad is an experimental option)
+See T35 in `docs/TASKS.md` for the joystick rules (full speed past 10%). The pad section below stays as the later design, and it must allow sliding between regions with one thumb.
+
+## Movement pad (left), experimental
 The analog joystick is retired: reaching top speed needs a long pull, and holding top speed while jumping is hard. Use an 8-direction digital pad.
 - Fixed pad on the left. Nine large regions in a 3x3 layout (left, right, up, down, four diagonals, small center). The thumb may slide between regions without lifting. Size, opacity and position are settings.
 - Digital movement: any left or right region runs at full speed immediately, with near-instant start and stop. Run speed is a setting. Start at 288 px/s (4.5 tiles per second) and test 224 to 384. Common 2D platformers sit around 4 to 6 tiles per second. This is a starting range, not a rule.

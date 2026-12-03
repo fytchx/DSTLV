@@ -8,7 +8,8 @@ Finished tasks live in `docs/TASKS_DONE.md` (T1 to T13, T20, T22, T24, T29, T30)
 
 One task or batch per request. Stop after each and report.
 
-1. **Batch A2:** T25 settings screen (every option must visibly change behaviour or the overlay numbers), then T32 eight-way pad with jump tests. T18 and T21 are superseded by T32 and T26.
+0. **T35 first:** joystick back as the default (full speed past 10%), pad kept as a settings option. Then T31, T34, and the rest below.
+1. **Batch A2 (done, on main):** T25 settings screen (every option must visibly change behaviour or the overlay numbers), then T32 eight-way pad with jump tests. T18 and T21 are superseded by T32 and T26.
 2. **T26** live tuning panel.
 3. **T31** architecture audit (read only).
 4. **Art import T17**, one group per request, in this order:
@@ -89,6 +90,16 @@ Replace the analog joystick with the 8-way digital pad spec in `docs/UI.md`: a 3
 
 ### T34. Flaky test hunt (do right after T31)
 On 3 Dec the Build for `af5ac47` failed in "Behaviour tests" on attempt 1 and passed on attempt 2 with no code change, while the suite passes locally every time. Some test depends on real timing. Run the suite at least 30 times under different conditions (CPU load, `taskset`, different frame rates) to find which checks fail intermittently. Make them deterministic: step the simulation explicitly and never depend on wall-clock time or real frame timing. Do not loosen a check to make it pass. Report which tests were flaky and why. Done when 30 consecutive runs pass under load.
+
+### T35. Joystick back, full speed past 10% (do first)
+Creator feedback after testing the pad: it registers one press at a time, so changing direction means lifting the thumb. Bring back the floating joystick as the default and keep the pad as an option in settings (Controls: Joystick or Pad, saved). Do not spend time improving the pad now.
+Joystick rules:
+- Floating: appears where the thumb lands, drag-follow, base radius adjustable with a smaller default than before.
+- Speed: 0 to 10% of the radius ramps linearly from 0 to full speed. Past 10%, move at full speed. The 10% is a tunable (`full_speed_at`, default 0.10). Use only a tiny absolute deadzone to stop jitter.
+- Run speed formula, data driven: speed = base_run_speed x clamp((1 + sum of speed bonuses) x (1 - strongest slow), 0.3, 3.0). Bonuses add together (class passives, buffs such as Blazing Trail at +60%, gear). Slows do not stack: only the strongest applies. Base run speed stays the existing setting.
+- Jump: pushing up past the threshold inside a cone jumps. Horizontal direction is kept when pushing up diagonally. Pushing up while running must never reduce horizontal speed or flip direction. Holding up keeps full height, releasing early cuts it but never below 60% (the T30 jump tests stay green).
+- Tests: stick at 45 degrees up-right gives full speed and a jump together; pushing up while running at full speed keeps horizontal speed unchanged in the air; a 5% pull gives about half speed; an 11% pull gives full speed; the speed formula with a +60% bonus and a 30% slow; the jump button still gives full apex.
+Later, not now: make the pad accept sliding between regions with one thumb.
 
 ## Batches
 One build to test per batch. Each task is committed separately so one can be reverted.
